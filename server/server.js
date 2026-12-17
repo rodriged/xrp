@@ -21,6 +21,8 @@
                          kiosk.html)
    ══════════════════════════════════════════════════════ */
 
+if (process.env.RENDER === "true" && process.env.XRP_FREE_PREVIEW !== "1")
+  throw new Error("XRP-091A on Render requires node preview.cjs");
 // ENV_FILE picks another settings file, e.g. ENV_FILE=.env.soreal node server.js (one per venue; see README "Venues").
 if (process.env.XRP_MODE && !['local','staging'].includes(process.env.XRP_MODE))
   throw new Error('XRP_MODE must be local or staging');
@@ -42,6 +44,7 @@ const { mountCommunity } = require('./community');
 const crypto = require('crypto');
 
 const app = express();
+if (process.env.XRP_FREE_PREVIEW === '1') require('./preview.cjs').protect(app, express, stage);
 // Behind a reverse proxy (nginx/Caddy), set TRUST_PROXY=1 so each guest's real IP is used for rate limits.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 if (!stage) app.use(cors());
