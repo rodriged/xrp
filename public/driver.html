@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Driver</title>
+<script src="venue.js"></script>
+<style>
+  :root { --espresso:#2a1d14; --cream:#faf6f0; --smoke:#7a6f65; --gold:#c9922a; --line:rgba(42,29,20,.15); --green:#2f7d4f; --red:#b3261e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:'DM Sans',system-ui,sans-serif; background:var(--cream); color:var(--espresso); min-height:100vh; }
+  .hidden { display:none !important; }
+  button { font:inherit; min-height:52px; border-radius:12px; border:1px solid var(--espresso); background:#fff; color:var(--espresso); padding:0 16px; cursor:pointer; }
+  button.primary { background:var(--espresso); color:#fff; } button.green { background:var(--green); border-color:var(--green); color:#fff; } button.ghost { border-color:var(--line); }
+  button:disabled { opacity:.5; }
+  header { background:var(--espresso); color:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; } header button { min-height:40px; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.3); color:#fff; }
+  #login { max-width:340px; margin:12vh auto 0; padding:0 20px; text-align:center; }
+  #login h1 { font-family:Georgia,serif; margin:0 0 4px; } .sub { color:var(--smoke); font-size:14px; margin-bottom:16px; }
+  .dots { display:flex; justify-content:center; gap:10px; height:20px; margin-bottom:14px; } .dots i { width:14px; height:14px; border-radius:50%; background:var(--line); } .dots i.on { background:var(--espresso); }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; } .pad button { min-height:62px; font-size:24px; }
+  .err { color:var(--red); min-height:22px; font-size:14px; margin-top:10px; }
+  main { padding:12px 14px 40px; max-width:640px; margin:0 auto; }
+  h2 { font-size:13px; letter-spacing:1.5px; text-transform:uppercase; color:var(--smoke); margin:18px 2px 8px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .card.mine { border-color:var(--gold); box-shadow:0 0 0 2px rgba(201,146,42,.25); }
+  .top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; } .num { font-size:20px; font-weight:700; }
+  .badge { font-size:12px; padding:3px 10px; border-radius:20px; background:#EFE6D6; } .badge.green { background:#DDF1E5; color:#1F6B41; } .badge.amber { background:#FBEBCB; color:#8A5A07; }
+  .addr { font-size:17px; margin:8px 0 2px; font-weight:600; } .meta { color:var(--smoke); font-size:14px; } .items { font-size:14px; margin:8px 0; }
+  .acts { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; } .acts > * { flex:1; min-width:120px; text-align:center; text-decoration:none; display:flex; align-items:center; justify-content:center; }
+  a.btn { min-height:52px; border-radius:12px; border:1px solid var(--espresso); color:var(--espresso); background:#fff; font-size:15px; }
+  .empty { text-align:center; color:var(--smoke); padding:30px 0; } .status { font-size:12px; color:var(--smoke); text-align:center; margin-top:8px; }
+  .offline { background:#FBEBCB; color:#8A5A07; padding:8px 14px; font-size:14px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="login">
+  <h1 data-brand="short">Ideal Café</h1><div class="sub" id="lgSub">Driver sign in</div>
+  <div class="dots" id="dots"></div>
+  <div class="pad" id="pad"></div>
+  <div class="err" id="lgErr"></div>
+  <button class="ghost" id="lgLang" style="margin-top:12px;min-height:40px"></button>
+</div>
+<div id="app" class="hidden">
+  <header><h1 id="hdr"></h1><button id="btnLang"></button><button id="btnOut"></button></header>
+  <div class="offline hidden" id="offline"></div>
+  <main><div id="mine"></div><div id="ready"></div><div id="soon"></div><div class="status" id="stamp"></div></main>
+</div>
+<script>
+const I18N = {
+  en: { title:'Driver', signIn:'Driver sign in', signOut:'Sign out', mine:'With me', ready:'Ready to pick up', soon:'Being prepared', none:'No deliveries right now.', noneMine:'', pickup:'Pick up', delivered:'Delivered', giveBack:'Give back', call:'Call', map:'Map', paid:'Paid', items:n=>`${n} item${n===1?'':'s'}`,
+    notes:'Notes', placed:t=>`Placed ${t}`, offline:'No connection. Showing the last list.', updated:t=>`Updated ${t}`, wrongPin:'Wrong PIN.', locked:'Too many wrong PINs. Try again in a few minutes.', noSync:'This server has no Live Sync, so there are no driver orders.', confirmDelivered:'Mark this order as delivered?', confirmBack:'Give this order back to the kitchen?',
+    err_not_ready:'The kitchen has not marked it ready yet.', err_already_out:'Another driver already has this order.', err_not_yours:'That order is with another driver.', err_not_out:'That order is not out for delivery.', err_order_not_found:'That order is gone.', err_delivery_needs_sync:'This server has no Live Sync, so there are no driver orders.', err_driver_only:'This screen is for drivers.', err_server_error:'Something went wrong. Try again.' },
+  es: { title:'Repartidor', signIn:'Acceso de repartidor', signOut:'Salir', mine:'Conmigo', ready:'Listos para recoger', soon:'En preparación', none:'No hay entregas por ahora.', noneMine:'', pickup:'Recoger', delivered:'Entregado', giveBack:'Devolver', call:'Llamar', map:'Mapa', paid:'Pagado', items:n=>`${n} artículo${n===1?'':'s'}`,
+    notes:'Notas', placed:t=>`Pedido a las ${t}`, offline:'Sin conexión. Se muestra la última lista.', updated:t=>`Actualizado ${t}`, wrongPin:'PIN incorrecto.', locked:'Demasiados PIN incorrectos. Inténtalo en unos minutos.', noSync:'Este servidor no tiene Live Sync, así que no hay pedidos para repartir.', confirmDelivered:'¿Marcar este pedido como entregado?', confirmBack:'¿Devolver este pedido a la cocina?',
+    err_not_ready:'La cocina aún no lo marca como listo.', err_already_out:'Otro repartidor ya tiene este pedido.', err_not_yours:'Ese pedido está con otro repartidor.', err_not_out:'Ese pedido no está en camino.', err_order_not_found:'Ese pedido ya no está.', err_delivery_needs_sync:'Este servidor no tiene Live Sync, así que no hay pedidos para repartir.', err_driver_only:'Esta pantalla es para repartidores.', err_server_error:'Algo salió mal. Inténtalo de nuevo.' },
+};
+let lang = (function(){ try { return localStorage.getItem('soreal_lang') === 'es' ? 'es' : 'en'; } catch (e) { return 'en'; } })();
+const t = (k, ...a) => { const v = I18N[lang][k] !== undefined ? I18N[lang][k] : I18N.en[k]; return typeof v === 'function' ? v(...a) : (v === undefined ? k : v); };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+const qs = new URLSearchParams(location.search);
+if (qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
+const API = (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
+let token = null, me = null, orders = [], timer = null, pin = '', busy = false, lastOk = null, offline = false;
+try { token = sessionStorage.getItem('ideal_driver_token'); } catch (e) {}
+
+class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+async function api(method, url, body) {
+  let r; try { r = await fetch(API + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { throw new ApiError(0, 'offline', ''); }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && j.error === 'not_signed_in') { signOutLocal(); throw new ApiError(401, 'not_signed_in', ''); }
+  if (!r.ok) throw new ApiError(r.status, j.error || 'error', j.message || '');
+  return j;
+}
+const errText = e => (e && e.code && (I18N[lang]['err_' + e.code])) || (e && e.code === 'locked' ? t('locked') : e && e.code === 'bad_pin' ? t('wrongPin') : t('err_server_error'));
+function applyStatic() {
+  document.documentElement.lang = lang; document.title = ((window.VENUE && VENUE.brand.short) || 'Ideal Café') + ' — ' + t('title'); if (window.VenueKit) VenueKit.applyBrand(lang);
+  $('lgSub').textContent = t('signIn'); $('hdr').textContent = '🛵 ' + t('title') + (me ? ' · ' + me.name : ''); $('btnOut').textContent = t('signOut');
+  $('btnLang').textContent = lang === 'en' ? 'ES' : 'EN'; $('lgLang').textContent = lang === 'en' ? 'Español' : 'English';
+}
+function toggleLang() { lang = lang === 'en' ? 'es' : 'en'; try { localStorage.setItem('soreal_lang', lang); } catch (e) {} applyStatic(); draw(); }
+$('btnLang').onclick = toggleLang; $('lgLang').onclick = toggleLang;
+
+/* login */
+$('pad').innerHTML = [1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map(k => `<button data-k="${k}">${k}</button>`).join('');
+function dots() { $('dots').innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); }
+$('pad').onclick = async e => {
+  const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k;
+  if (k === '⌫') pin = pin.slice(0, -1); else if (k === 'OK') return submitPin(); else if (pin.length < 8) pin += k;
+  dots();
+};
+async function submitPin() {
+  if (pin.length < 4) return;
+  try { const r = await api('POST', '/login', { pin }); token = r.token; me = r.user; try { sessionStorage.setItem('ideal_driver_token', token); } catch (e) {} pin = ''; dots(); $('lgErr').textContent = ''; enter(); }
+  catch (e) { pin = ''; dots(); $('lgErr').textContent = errText(e); }
+}
+function signOutLocal() { token = null; me = null; clearInterval(timer); try { sessionStorage.removeItem('ideal_driver_token'); } catch (e) {} $('app').classList.add('hidden'); $('login').classList.remove('hidden'); applyStatic(); }
+$('btnOut').onclick = async () => { try { await api('POST', '/logout'); } catch (e) {} signOutLocal(); };
+
+/* orders */
+async function enter() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden'); applyStatic();
+  await refresh(); clearInterval(timer); timer = setInterval(refresh, 12000);
+}
+async function refresh() {
+  try {
+    const r = await api('GET', '/delivery/orders'); orders = r.orders; me = { ...(me || {}), id: r.me.id, name: r.me.name }; lastOk = new Date(); offline = false; applyStatic();
+  } catch (e) {
+    if (e.code === 'offline') offline = true; else if (e.code === 'not_signed_in') return; else { $('offline').textContent = errText(e); $('offline').classList.remove('hidden'); return; }
+  }
+  draw();
+}
+function card(o, mine) {
+  const when = new Date(o.placedAt).toLocaleTimeString(lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+  const q = encodeURIComponent((o.address + ' ' + o.zip).trim());
+  const actions = mine
+    ? `<button class="green" data-a="delivered" data-id="${esc(o.id)}">✓ ${t('delivered')}</button><button class="ghost" data-a="release" data-id="${esc(o.id)}">${t('giveBack')}</button>`
+    : o.status === 'ready' ? `<button class="primary" data-a="pickup" data-id="${esc(o.id)}">${t('pickup')}</button>` : '';
+  return `<div class="card ${mine ? 'mine' : ''}"><div class="top"><span class="num">${esc(o.orderNum)}</span><span class="badge ${o.paid ? 'green' : 'amber'}">${o.paid ? t('paid') : '—'}</span></div>
+    <div class="addr">${esc(o.address || '—')} ${esc(o.zip)}</div><div class="meta">${esc(o.customerName)} · ${t('items', o.itemCount)} · ${esc(t('placed', when))}</div>
+    <div class="items">${o.items.map(i => `${esc(i.qty)}× ${esc(i.name)}`).join(', ')}</div>${o.notes ? `<div class="meta">${t('notes')}: ${esc(o.notes)}</div>` : ''}
+    <div class="acts">${o.phone ? `<a class="btn" href="tel:${esc(o.phone.replace(/[^0-9+]/g, ''))}">📞 ${t('call')}</a>` : ''}${o.address ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">📍 ${t('map')}</a>` : ''}${actions}</div></div>`;
+}
+function draw() {
+  if (!token) return;
+  const meId = me && me.id;
+  const mine = orders.filter(o => o.dlv === 'out' && o.driverId === meId), ready = orders.filter(o => !o.dlv && o.status === 'ready'), soon = orders.filter(o => !o.dlv && o.status !== 'ready');
+  const sec = (title, list, m) => list.length ? `<h2>${title} (${list.length})</h2>${list.map(o => card(o, m)).join('')}` : '';
+  $('mine').innerHTML = sec(t('mine'), mine, true); $('ready').innerHTML = sec(t('ready'), ready, false); $('soon').innerHTML = sec(t('soon'), soon, false);
+  if (!mine.length && !ready.length && !soon.length) $('soon').innerHTML = `<div class="empty">${t('none')}</div>`;
+  const others = orders.filter(o => o.dlv === 'out' && o.driverId !== meId).length; void others;
+  $('offline').textContent = t('offline'); $('offline').classList.toggle('hidden', !offline);
+  $('stamp').textContent = lastOk ? t('updated', lastOk.toLocaleTimeString(lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' })) : '';
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || busy) return;
+  const a = b.dataset.a, id = b.dataset.id;
+  if (a === 'delivered' && !confirm(t('confirmDelivered'))) return;
+  if (a === 'release' && !confirm(t('confirmBack'))) return;
+  busy = true; b.disabled = true;
+  try { await api('POST', `/delivery/orders/${encodeURIComponent(id)}/${a}`); }
+  catch (err) { alert(errText(err)); }
+  busy = false; refresh();
+});
+applyStatic(); dots();
+if (token) enter().catch(() => signOutLocal());
+</script>
+</body>
+</html>

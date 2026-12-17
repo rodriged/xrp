@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>My shifts</title>
+<script src="venue.js"></script>
+<style>
+  :root { --espresso:#2a1d14; --cream:#faf6f0; --smoke:#7a6f65; --gold:#c9922a; --line:rgba(42,29,20,.15); --green:#2f7d4f; --red:#b3261e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:'DM Sans',system-ui,sans-serif; background:var(--cream); color:var(--espresso); min-height:100vh; }
+  .hidden { display:none !important; }
+  button { font:inherit; min-height:52px; border-radius:12px; border:1px solid var(--espresso); background:#fff; color:var(--espresso); padding:0 16px; cursor:pointer; }
+  button.primary { background:var(--espresso); color:#fff; } button.green { background:var(--green); border-color:var(--green); color:#fff; } button.ghost { border-color:var(--line); }
+  button:disabled { opacity:.5; }
+  header { background:var(--espresso); color:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; } header button { min-height:40px; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.3); color:#fff; }
+  #login { max-width:340px; margin:12vh auto 0; padding:0 20px; text-align:center; }
+  #login h1 { font-family:Georgia,serif; margin:0 0 4px; } .sub { color:var(--smoke); font-size:14px; margin-bottom:16px; }
+  .dots { display:flex; justify-content:center; gap:10px; height:20px; margin-bottom:14px; } .dots i { width:14px; height:14px; border-radius:50%; background:var(--line); } .dots i.on { background:var(--espresso); }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; } .pad button { min-height:62px; font-size:24px; }
+  .err { color:var(--red); min-height:22px; font-size:14px; margin-top:10px; }
+  main { padding:12px 14px 40px; max-width:640px; margin:0 auto; }
+  h2 { font-size:13px; letter-spacing:1.5px; text-transform:uppercase; color:var(--smoke); margin:18px 2px 8px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .big { font-family:Georgia,serif; font-size:28px; font-weight:700; } .meta { color:var(--smoke); font-size:14px; margin-top:4px; }
+  .stats { display:flex; gap:10px; margin-top:12px; } .stats > div { flex:1; background:var(--cream); border-radius:12px; padding:10px; text-align:center; } .stats b { display:block; font-size:20px; }
+  .acts { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; } .acts > * { flex:1; min-width:130px; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:9px 0; border-bottom:1px solid var(--line); } .row:last-child { border-bottom:0; }
+  .badge { font-size:12px; padding:3px 10px; border-radius:20px; background:#EFE6D6; } .badge.green { background:#DDF1E5; color:#1F6B41; } .badge.amber { background:#FBEBCB; color:#8A5A07; } .badge.red { background:#F6DAD6; color:var(--red); }
+  .today { font-weight:700; } .empty { color:var(--smoke); text-align:center; padding:14px 0; } .status { font-size:12px; color:var(--smoke); text-align:center; margin-top:8px; }
+  .offline { background:#FBEBCB; color:#8A5A07; padding:8px 14px; font-size:14px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="login">
+  <h1 data-brand="short">Ideal Café</h1><div class="sub" id="lgSub"></div>
+  <div class="dots" id="dots"></div><div class="pad" id="pad"></div><div class="err" id="lgErr"></div>
+  <button class="ghost" id="lgLang" style="margin-top:12px;min-height:40px"></button>
+</div>
+<div id="app" class="hidden">
+  <header><h1 id="hdr"></h1><button id="btnLang"></button><button id="btnOut"></button></header>
+  <div class="offline hidden" id="offline"></div>
+  <main><div id="clockCard"></div><div id="shifts"></div><div id="hours"></div><div class="status" id="stamp"></div></main>
+</div>
+<script>
+const I18N = {
+  en: { title:'My shifts', signIn:'Staff sign in', signOut:'Sign out', hello:n => `Hi ${n}`, out:'Clocked out', in:'Clocked in', brk:'On break', since:x => `Since ${x}`, today:'Today', week:'This week', stale:'No clock-out recorded. Ask a manager to fix it.',
+    doIn:'Clock in', doOut:'Clock out', startBreak:'Start break', endBreak:'End break', atPos:'To clock in or out, use the POS at the café.', shifts:'Upcoming shifts', noShifts:'No shifts published yet.', hoursTitle:'My hours, last 14 days', noHours:'No hours recorded.', stillIn:'still in',
+    brkMin:m => `break ${m} min`, otNote:h => `Overtime starts after ${h} hours in a week.`, offline:'No connection. Showing the last update.', updated:x => `Updated ${x}`, wrongPin:'Wrong PIN.', locked:'Too many wrong PINs. Try again in a few minutes.', driver:'This PIN is for the driver page.', err_server_error:'Something went wrong.',
+    err_already_clocked_in:'You are already clocked in.', err_not_clocked_in:'You are not clocked in.', err_already_on_break:'You are already on a break.', err_not_on_break:'You are not on a break.', err_phone_clock_off:'Clocking in from a phone is turned off. Use the POS at the café.' },
+  es: { title:'Mis turnos', signIn:'Acceso del personal', signOut:'Salir', hello:n => `Hola ${n}`, out:'Fuera de turno', in:'En turno', brk:'En descanso', since:x => `Desde ${x}`, today:'Hoy', week:'Esta semana', stale:'No hay salida registrada. Pide a un gerente que lo corrija.',
+    doIn:'Marcar entrada', doOut:'Marcar salida', startBreak:'Iniciar descanso', endBreak:'Terminar descanso', atPos:'Para marcar entrada o salida, usa el POS en el café.', shifts:'Próximos turnos', noShifts:'Aún no hay turnos publicados.', hoursTitle:'Mis horas, últimos 14 días', noHours:'No hay horas registradas.', stillIn:'sigue en turno',
+    brkMin:m => `descanso ${m} min`, otNote:h => `Las horas extra empiezan después de ${h} horas por semana.`, offline:'Sin conexión. Se muestra la última actualización.', updated:x => `Actualizado ${x}`, wrongPin:'PIN incorrecto.', locked:'Demasiados PIN incorrectos. Inténtalo de nuevo en unos minutos.', driver:'Este PIN es para la página de repartidores.', err_server_error:'Algo salió mal.',
+    err_already_clocked_in:'Ya marcaste tu entrada.', err_not_clocked_in:'No has marcado entrada.', err_already_on_break:'Ya estás en descanso.', err_not_on_break:'No estás en descanso.', err_phone_clock_off:'Marcar desde el teléfono está desactivado. Usa el POS en el café.' }
+};
+let lang = (function () { try { return localStorage.getItem('soreal_lang') === 'es' ? 'es' : 'en'; } catch (e) { return 'en'; } })();
+const t = (k, ...a) => { const v = I18N[lang][k] !== undefined ? I18N[lang][k] : I18N.en[k]; return typeof v === 'function' ? v(...a) : (v === undefined ? k : v); };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+const qs = new URLSearchParams(location.search);
+if (qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
+const API = (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
+let token = null, me = null, st = null, entries = [], timer = null, pin = '', offline = false, lastOk = null;
+try { token = sessionStorage.getItem('ideal_staff_token'); } catch (e) {}
+class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+async function api(method, url, body) {
+  let r; try { r = await fetch(API + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { throw new ApiError(0, 'offline', ''); }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && j.error === 'not_signed_in') { signOutLocal(); throw new ApiError(401, 'not_signed_in', ''); }
+  if (!r.ok) throw new ApiError(r.status, j.error || 'error', j.message || '');
+  return j;
+}
+const errText = e => (e && e.code && I18N[lang]['err_' + e.code]) || (e && e.code === 'locked' ? t('locked') : e && e.code === 'bad_pin' ? t('wrongPin') : t('err_server_error'));
+const loc = () => lang === 'es' ? 'es-US' : 'en-US';
+const clk = ms => new Date(ms).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
+const hm = m => Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+const t12 = s => { const [h, m] = s.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' }); };
+const dayName = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(loc(), { weekday: 'short', month: 'short', day: 'numeric' }); };
+function applyStatic() {
+  document.documentElement.lang = lang; document.title = ((window.VENUE && VENUE.brand.short) || 'Ideal Café') + ' — ' + t('title'); if (window.VenueKit) VenueKit.applyBrand(lang);
+  $('lgSub').textContent = t('signIn'); $('hdr').textContent = '🕒 ' + (me ? t('hello', me.name) : t('title')); $('btnOut').textContent = t('signOut');
+  $('btnLang').textContent = lang === 'en' ? 'ES' : 'EN'; $('lgLang').textContent = lang === 'en' ? 'Español' : 'English';
+}
+function toggleLang() { lang = lang === 'en' ? 'es' : 'en'; try { localStorage.setItem('soreal_lang', lang); } catch (e) {} applyStatic(); draw(); }
+$('btnLang').onclick = toggleLang; $('lgLang').onclick = toggleLang;
+
+$('pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, 'OK'].map(k => `<button data-k="${k}">${k}</button>`).join('');
+function dots() { $('dots').innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); }
+$('pad').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === '⌫') pin = pin.slice(0, -1); else if (k === 'OK') return submitPin(); else if (pin.length < 8) pin += k; dots(); };
+async function submitPin() {
+  if (pin.length < 4) return;
+  try {
+    const r = await api('POST', '/login', { pin });
+    if (r.user.role === 'driver') { token = r.token; try { await api('POST', '/logout'); } catch (e) {} token = null; pin = ''; dots(); $('lgErr').textContent = t('driver'); return; }
+    token = r.token; me = r.user; try { sessionStorage.setItem('ideal_staff_token', token); } catch (e) {} pin = ''; dots(); $('lgErr').textContent = ''; enter();
+  } catch (e) { pin = ''; dots(); $('lgErr').textContent = errText(e); }
+}
+function signOutLocal() { token = null; me = null; st = null; clearInterval(timer); try { sessionStorage.removeItem('ideal_staff_token'); } catch (e) {} $('app').classList.add('hidden'); $('login').classList.remove('hidden'); applyStatic(); }
+$('btnOut').onclick = async () => { try { await api('POST', '/logout'); } catch (e) {} signOutLocal(); };
+
+async function enter() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); applyStatic(); await refresh(); clearInterval(timer); timer = setInterval(refresh, 30000); }
+async function refresh() {
+  try {
+    if (!me) me = (await api('GET', '/me')).user;
+    st = await api('GET', '/my/status'); entries = (await api('GET', '/my/entries')).entries; offline = false; lastOk = new Date(); applyStatic();
+  } catch (e) {
+    if (e.code === 'offline') offline = true; else if (e.code === 'not_signed_in') return; else { $('offline').textContent = e.code === 'manager_only' || e.status === 404 ? t('err_server_error') : errText(e); $('offline').classList.remove('hidden'); return; }
+  }
+  draw();
+}
+function draw() {
+  if (!token) return;
+  $('offline').textContent = t('offline'); $('offline').classList.toggle('hidden', !offline);
+  if (!st) return;
+  $('clockCard').innerHTML = `<div class="card"><div class="big">${t(st.clockedIn ? (st.onBreak ? 'brk' : 'in') : 'out')}</div>
+    <div class="meta">${st.clockedIn ? esc(t('since', clk(st.since))) : ''}${st.stale ? ` · <b style="color:var(--red)">${t('stale')}</b>` : ''}</div>
+    <div class="stats"><div><b>${hm(st.todayMin)}</b>${t('today')}</div><div><b>${hm(st.weekMin)}</b>${t('week')}</div></div>
+    ${st.phoneClock ? `<div class="acts">${!st.clockedIn ? `<button class="green" data-ck="in">${t('doIn')}</button>` : `${st.onBreak ? `<button class="primary" data-ck="break_end">${t('endBreak')}</button>` : `<button data-ck="break_start">${t('startBreak')}</button>`}<button class="primary" data-ck="out">${t('doOut')}</button>`}</div>` : `<div class="meta" style="margin-top:12px">${t('atPos')}</div>`}
+    <div class="meta">${esc(t('otNote', st.overtimeHours))}</div><div class="err" id="ckErr"></div></div>`;
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('POST', '/my/clock', { action: b.dataset.ck, source: 'phone' }); await refresh(); } catch (e) { $('ckErr').textContent = errText(e); b.disabled = false; } });
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: st.tz }).format(new Date());
+  $('shifts').innerHTML = `<h2>${t('shifts')}</h2><div class="card">${st.shifts.length ? st.shifts.map(x => `<div class="row ${x.date === today ? 'today' : ''}"><span>${esc(dayName(x.date))}${x.label ? ' · ' + esc(x.label) : ''}</span><span>${t12(x.start)}–${t12(x.end)}</span></div>${x.notes ? `<div class="meta">${esc(x.notes)}</div>` : ''}`).join('') : `<div class="empty">${t('noShifts')}</div>`}</div>`;
+  $('hours').innerHTML = `<h2>${t('hoursTitle')}</h2><div class="card">${entries.length ? entries.map(e => `<div class="row"><span>${esc(dayName(e.date))} · ${t12(e.inTime)}–${e.outTime ? t12(e.outTime) : t('stillIn')}${e.breakMin ? ` · ${t('brkMin', e.breakMin)}` : ''}${e.stale ? ` <span class="badge red">!</span>` : ''}</span><span>${hm(e.minutes)}</span></div>`).join('') : `<div class="empty">${t('noHours')}</div>`}</div>`;
+  $('stamp').textContent = lastOk ? t('updated', lastOk.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' })) : '';
+}
+applyStatic(); dots();
+if (token) { api('GET', '/me').then(r => { me = r.user; enter(); }).catch(() => signOutLocal()); }
+</script>
+</body>
+</html>

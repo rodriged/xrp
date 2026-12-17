@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Danish pastry">
+  <!-- soft scalloped pastry -->
+  <g fill="#C97F26"><circle cx="102.0" cy="66.0" r="13"/><circle cx="96.9" cy="84.0" r="13"/><circle cx="83.0" cy="97.2" r="13"/><circle cx="64.0" cy="102.0" r="13"/><circle cx="45.0" cy="97.2" r="13"/><circle cx="31.1" cy="84.0" r="13"/><circle cx="26.0" cy="66.0" r="13"/><circle cx="31.1" cy="48.0" r="13"/><circle cx="45.0" cy="34.8" r="13"/><circle cx="64.0" cy="30.0" r="13"/><circle cx="83.0" cy="34.8" r="13"/><circle cx="96.9" cy="48.0" r="13"/><ellipse cx="64" cy="66" rx="40" ry="38"/></g>
+  <g fill="#E9A440"><circle cx="97.8" cy="72.5" r="11"/><circle cx="88.7" cy="87.3" r="11"/><circle cx="73.1" cy="95.9" r="11"/><circle cx="54.9" cy="95.9" r="11"/><circle cx="39.3" cy="87.3" r="11"/><circle cx="30.2" cy="72.5" r="11"/><circle cx="30.2" cy="55.5" r="11"/><circle cx="39.3" cy="40.7" r="11"/><circle cx="54.9" cy="32.1" r="11"/><circle cx="73.1" cy="32.1" r="11"/><circle cx="88.7" cy="40.7" r="11"/><circle cx="97.8" cy="55.5" r="11"/><ellipse cx="64" cy="64" rx="38" ry="36"/></g>
+  <!-- folded rim -->
+  <ellipse cx="64" cy="63" rx="28" ry="26" fill="#F4C46A"/>
+  <ellipse cx="64" cy="63" rx="28" ry="26" fill="none" stroke="#D99A3A" stroke-width="2.5"/>
+  <!-- glazed filling -->
+  <ellipse cx="64" cy="63" rx="19" ry="17" fill="#F7D97A"/>
+  <ellipse cx="58" cy="57" rx="7" ry="4" fill="#FFF2BF" opacity=".95"/>
+  <!-- apple pieces -->
+  <path d="M66 64l8-3 3 7-8 3z" fill="#E2A94E" stroke="#C4872D" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M55 68l7-1 1 7-7 1z" fill="#E2A94E" stroke="#C4872D" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- icing drizzle -->
+  <path d="M30 50c8 5 15-6 23 0s14-5 21 1 13-4 22 1M30 78c9 4 15-7 23 0s15-4 21 1 13-5 22-1" fill="none" stroke="#FFFDF6" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

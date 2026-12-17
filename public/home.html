@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home</title>
+<script src="venue.js"></script><!-- picks the venue (name, colours, links); keep it first -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#2B1B12; --cream:#FBF6EC; --accent:#C8344A; --card:#fff; --line:#E8DCCB; --muted:#7A6457; --ok:#2E7D4F; --err:#B3261E; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#EFE7DA; color:var(--ink); font-family:'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .app { max-width:480px; margin:0 auto; min-height:100vh; background:var(--cream); position:relative; overflow-x:clip; box-shadow:0 0 40px rgba(0,0,0,.08); }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  a { color:inherit; }
+
+  /* header */
+  .top { position:relative; background:#fff; padding:16px 20px 14px; text-align:center; }
+  .top .logo { height:96px; max-width:70%; object-fit:contain; display:block; margin:0 auto; }
+  .top .wordmark { font-size:34px; font-weight:800; letter-spacing:-.5px; margin:14px 0 4px; }
+  .top .sub { font-size:11px; letter-spacing:.22em; font-weight:700; text-transform:uppercase; }
+  .burger { position:absolute; right:14px; top:14px; width:44px; height:44px; border:0; background:none; cursor:pointer; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; }
+  .burger span { display:block; width:26px; height:2.5px; background:var(--ink); border-radius:2px; }
+  .lang { position:absolute; left:14px; top:18px; border:1.5px solid var(--ink); background:none; border-radius:999px; padding:5px 11px; font-size:12px; font-weight:700; cursor:pointer; }
+
+  /* hero with wave edges */
+  .hero { position:relative; background:var(--ink); }
+  .hero img { display:block; width:100%; height:auto; aspect-ratio:798/288; object-fit:cover; }
+  .wave { display:block; width:100%; }
+  .wave.wave-top { position:absolute; top:-1px; left:0; height:18px; z-index:1; }
+  .foot .wave { height:28px; }
+  .hero-fallback { color:#fff; padding:56px 24px 40px; font-size:30px; font-weight:800; font-style:italic; }
+
+  /* main buttons */
+  .links { padding:22px 16px 8px; display:flex; flex-direction:column; gap:12px; flex:1; }
+  .link { display:flex; align-items:center; gap:14px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:10px 14px 10px 10px; cursor:pointer; text-decoration:none; box-shadow:0 2px 6px rgba(43,27,18,.06); transition:transform .12s, box-shadow .12s; }
+  .link:active { transform:scale(.985); }
+  .link:hover { box-shadow:0 4px 14px rgba(43,27,18,.12); }
+  .ic { flex:none; width:52px; height:52px; border-radius:12px; background:var(--ink); color:#fff; display:grid; place-items:center; }
+  .ic svg { width:28px; height:28px; }
+  .lt { flex:1; min-width:0; }
+  .lt b { display:block; font-size:19px; font-weight:800; letter-spacing:-.2px; }
+  .lt small { display:block; font-size:13px; color:var(--muted); margin-top:1px; }
+  .chev { flex:none; width:22px; height:22px; color:var(--ink); }
+
+  /* footer */
+  .foot { position:relative; background:var(--ink); color:#fff; padding:18px 16px calc(20px + env(safe-area-inset-bottom)); margin-top:18px; }
+  .foot .wave { position:absolute; top:-27px; left:0; }
+  .socials { display:flex; justify-content:center; gap:22px; }
+  .socials a { display:flex; flex-direction:column; align-items:center; gap:4px; text-decoration:none; font-size:11px; opacity:.92; }
+  .socials svg { width:26px; height:26px; }
+  .foot .fine { text-align:center; font-size:11px; opacity:.7; margin-top:12px; line-height:1.5; }
+
+  /* sub pages */
+  .page { display:none; flex-direction:column; min-height:100vh; }
+  .page.on { display:flex; }
+  .page > * { flex-shrink:0; }          /* never squash the header, photo or buttons to fit the screen */
+  .bar { display:flex; align-items:center; gap:8px; padding:14px 12px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  .bar button { border:0; background:none; width:42px; height:42px; display:grid; place-items:center; cursor:pointer; border-radius:50%; }
+  .bar button:hover { background:#F4EDE2; }
+  .bar h1 { font-size:20px; margin:0; font-weight:800; }
+  .content { padding:18px 16px 30px; display:flex; flex-direction:column; gap:12px; }
+  .intro { color:var(--muted); font-size:15px; line-height:1.5; margin:0 0 4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; }
+  .card h3 { margin:0 0 4px; font-size:17px; }
+  .card p { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
+  .card img { width:100%; border-radius:12px; margin-bottom:10px; display:block; }
+  .pbadge { display:inline-block; background:var(--accent); color:#fff; font-size:12px; font-weight:700; border-radius:999px; padding:2px 9px; margin-bottom:6px; }
+  .ev { display:flex; gap:12px; }
+  .ev .date { flex:none; width:58px; border-radius:12px; background:var(--ink); color:#fff; text-align:center; padding:7px 0; line-height:1.1; height:max-content; }
+  .ev .date b { display:block; font-size:22px; }
+  .ev .date small { font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
+  .ev .meta { font-size:13px; color:var(--accent); font-weight:700; margin:2px 0 6px; }
+  .ev .cal { margin-top:8px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  .empty { text-align:center; color:var(--muted); padding:30px 10px; }
+
+  form { display:flex; flex-direction:column; gap:12px; }
+  label { font-size:13px; font-weight:700; display:block; margin-bottom:5px; }
+  input, select, textarea { width:100%; border:1.5px solid var(--line); background:#fff; border-radius:12px; padding:12px; font-size:16px; outline:none; }
+  input:focus, select:focus, textarea:focus { border-color:var(--ink); }
+  textarea { min-height:84px; resize:vertical; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .check { display:flex; gap:10px; align-items:flex-start; font-size:14px; line-height:1.4; font-weight:400; }
+  .check input { width:20px; height:20px; flex:none; margin-top:1px; accent-color:var(--ink); }
+  .opt { font-weight:400; color:var(--muted); }
+  .go { border:0; background:var(--ink); color:#fff; border-radius:14px; padding:15px; font-size:17px; font-weight:800; cursor:pointer; }
+  .go:disabled { opacity:.5; }
+  .msg { font-size:14px; border-radius:12px; padding:10px 12px; display:none; }
+  .msg.err { display:block; background:#FBE9E7; color:var(--err); }
+  .msg.ok { display:block; background:#E6F4EA; color:var(--ok); }
+  .done { text-align:center; padding:26px 8px; }
+  .done .big { font-size:44px; }
+  .done h2 { margin:8px 0; }
+  .rewards { border:1.5px dashed var(--line); border-radius:14px; padding:12px; }
+  .hp { position:absolute; left:-9999px; }      /* spam trap */
+
+  /* drawer */
+  .scrim { position:fixed; inset:0; background:rgba(0,0,0,.4); opacity:0; pointer-events:none; transition:opacity .2s; z-index:20; }
+  .scrim.on { opacity:1; pointer-events:auto; }
+  .drawer { position:fixed; top:0; bottom:0; right:0; width:min(300px, 84vw); background:#fff; transform:translateX(100%); transition:transform .25s; z-index:21; padding:20px 16px; display:flex; flex-direction:column; gap:6px; }
+  .drawer.on { transform:none; }
+  .drawer a, .drawer button { display:block; text-align:left; border:0; background:none; padding:13px 10px; border-radius:10px; font-size:17px; font-weight:700; text-decoration:none; cursor:pointer; }
+  .drawer a:hover, .drawer button:hover { background:#F4EDE2; }
+  .drawer .order { background:var(--ink); color:#fff; text-align:center; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ════════ HOME ════════ -->
+  <section class="page on" id="p-home">
+    <header class="top">
+      <button class="lang" id="langBtn" aria-label="Español / English">ES</button>
+      <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
+      <img class="logo" id="logo" alt="" hidden>
+      <div id="wordmark" hidden><div class="wordmark" data-brand="short"></div><div class="sub" data-t="subtitle"></div></div>
+    </header>
+    <div class="hero" id="hero">
+      <svg class="wave wave-top" width="100%" height="18" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 H400 V1 C290,11 110,11 0,1 Z" fill="#fff"/></svg>
+    </div>
+
+    <nav class="links" aria-label="Main">
+      <a class="link" id="lnMenu" href="kiosk.html">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v6a2 2 0 0 1-2 2M7 3v6M9 3v6"/><path d="M17 21V3c-2 1-3 4-3 8 0 2 1 3 3 3"/></svg></span>
+        <span class="lt"><b data-t="menu"></b><small data-t="menuSub"></small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </a>
+      <button class="link" data-go="promos">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.4"/><path d="M10 16l6-6M10.5 11.5h.01M15.5 15.5h.01" stroke-linecap="round"/></svg></span>
+        <span class="lt"><b data-t="promos"></b><small data-t="promosSub"></small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button class="link" data-go="events">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7 14h2M11 14h2M15 14h2M7 17.5h2M11 17.5h2"/></svg></span>
+        <span class="lt"><b data-t="events"></b><small data-t="eventsSub"></small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button class="link" data-go="celebrate">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-13 8 8-13 5z"/><path d="M14 4l1 2M19 9l2-1M17 4.5l-1 2.5M20 13l-2 .5"/><path d="M7.5 11.5l5 5"/></svg></span>
+        <span class="lt"><b data-t="celebrate"></b><small data-t="celebrateSub"></small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button class="link" data-go="signup">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7" stroke-linecap="round"/></svg></span>
+        <span class="lt"><b data-t="signup"></b><small data-t="signupSub"></small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </nav>
+
+    <footer class="foot">
+      <svg class="wave" width="100%" height="28" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0,28 V14 C120,-4 300,-4 400,16 V28 Z" fill="var(--ink)"/></svg>
+      <div class="socials" id="socials"></div>
+      <div class="fine" id="fine"></div>
+    </footer>
+  </section>
+
+  <!-- ════════ PROMOTIONS ════════ -->
+  <section class="page" id="p-promos">
+    <div class="bar"><button data-back aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="promos"></h1></div>
+    <div class="content" id="promoList"></div>
+  </section>
+
+  <!-- ════════ EVENTS ════════ -->
+  <section class="page" id="p-events">
+    <div class="bar"><button data-back aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="events"></h1></div>
+    <div class="content" id="eventList"></div>
+  </section>
+
+  <!-- ════════ CELEBRATIONS ════════ -->
+  <section class="page" id="p-celebrate">
+    <div class="bar"><button data-back aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="celebrate"></h1></div>
+    <div class="content">
+      <p class="intro" id="celIntro"></p>
+      <form id="celForm" novalidate>
+        <div><label for="cOcc" data-t="occasion"></label><select id="cOcc"></select></div>
+        <div class="row2">
+          <div><label for="cDate" data-t="date"></label><input id="cDate" type="date" required></div>
+          <div><label for="cTime"><span data-t="time"></span> <span class="opt" data-t="optional"></span></label><input id="cTime" type="time"></div>
+        </div>
+        <div><label for="cGuests" data-t="guests"></label><input id="cGuests" type="number" inputmode="numeric" min="1" max="300" value="10" required></div>
+        <div><label for="cName" data-t="name"></label><input id="cName" autocomplete="name" maxlength="60" required></div>
+        <div class="row2">
+          <div><label for="cPhone" data-t="phone"></label><input id="cPhone" type="tel" autocomplete="tel" inputmode="tel"></div>
+          <div><label for="cEmail" data-t="email"></label><input id="cEmail" type="email" autocomplete="email"></div>
+        </div>
+        <div><label for="cNotes"><span data-t="notes"></span> <span class="opt" data-t="optional"></span></label><textarea id="cNotes" maxlength="500"></textarea></div>
+        <input class="hp" id="cHp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="msg" id="celMsg"></div>
+        <button class="go" id="celGo" type="submit" data-t="send"></button>
+      </form>
+      <div class="done" id="celDone" hidden><div class="big">🎉</div><h2 data-t="celThanks"></h2><p class="intro" data-t="celThanksSub"></p></div>
+    </div>
+  </section>
+
+  <!-- ════════ SIGN-UP ════════ -->
+  <section class="page" id="p-signup">
+    <div class="bar"><button data-back aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="signup"></h1></div>
+    <div class="content">
+      <p class="intro" id="sgIntro"></p>
+      <form id="sgForm" novalidate>
+        <div><label for="sName" data-t="name"></label><input id="sName" autocomplete="name" maxlength="60" required></div>
+        <div><label for="sEmail" data-t="email"></label><input id="sEmail" type="email" autocomplete="email"></div>
+        <div><label for="sPhone" data-t="phone"></label><input id="sPhone" type="tel" autocomplete="tel" inputmode="tel"></div>
+        <div><label><span data-t="birthday"></span> <span class="opt" data-t="birthdayWhy"></span></label>
+          <div class="row2"><select id="sMonth" aria-label="Month"></select><select id="sDay" aria-label="Day"></select></div></div>
+        <label class="check"><input type="checkbox" id="sOk"><span data-t="consent"></span></label>
+        <div class="rewards" id="rwBox" hidden>
+          <label class="check"><input type="checkbox" id="rwJoin"><span data-t="rwJoin"></span></label>
+          <div id="rwPinRow" hidden style="margin-top:10px"><label for="rwPin" data-t="rwPin"></label><input id="rwPin" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" autocomplete="new-password"></div>
+        </div>
+        <input class="hp" id="sHp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="msg" id="sgMsg"></div>
+        <button class="go" id="sgGo" type="submit" data-t="join"></button>
+      </form>
+      <div class="done" id="sgDone" hidden><div class="big">💌</div><h2 data-t="sgThanks"></h2><p class="intro" id="sgDoneSub"></p></div>
+    </div>
+  </section>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Menu">
+  <a id="dOrder" class="order" href="kiosk.html" data-t="orderNow"></a>
+  <button data-go="promos" data-t="promos"></button>
+  <button data-go="events" data-t="events"></button>
+  <button data-go="celebrate" data-t="celebrate"></button>
+  <button data-go="signup" data-t="signup"></button>
+  <button id="dLang"></button>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+  const V = window.VENUE, VK = window.VenueKit, H = (V && V.home) || {};
+  const $ = id => document.getElementById(id);
+  let lang = (() => { try { return localStorage.getItem('soreal_lang') === 'es' ? 'es' : 'en'; } catch (e) { return 'en'; } })();
+
+  /* Where the café's server is: ?api= → Live Sync setting on this device → the venue file → this site. */
+  const API = (() => {
+    try { const a = new URLSearchParams(location.search).get('api'); if (a) return a === 'same' ? location.origin : a.replace(/\/+$/, ''); } catch (e) {}
+    if (window.IdealSync && window.IdealSync.url) return window.IdealSync.url;
+    if (V && V.api) return V.api.replace(/\/+$/, '');
+    return location.origin;
+  })();
+  const menuHref = () => 'kiosk.html?venue=' + encodeURIComponent(window.VENUE_ID) + (API && API !== location.origin ? '&sync=' + encodeURIComponent(API) + '&venue=' + encodeURIComponent(window.VENUE_ID) : '');
+
+  const T = {
+    en: { subtitle: 'Café & Creamery', menu: 'Menu', menuSub: 'Explore our café and creamery favorites', promos: 'Special Promotions', promosSub: 'Seasonal offers and limited-time treats',
+      events: 'Events', eventsSub: 'Café happenings, community events & more', celebrate: 'Celebrations', celebrateSub: 'Anniversaries, birthdays & special occasions',
+      signup: 'Signup', signupSub: 'Join our list for updates, offers & events', orderNow: 'Order now', langOther: 'Español',
+      noPromos: 'No special promotions right now. Check back soon!', noEvents: 'No upcoming events yet. Check back soon!', offline: 'Could not load this right now. Please try again in a moment.',
+      addCal: 'Add to calendar', allDay: 'All day',
+      occasion: 'Occasion', occ: { birthday: 'Birthday', anniversary: 'Anniversary', graduation: 'Graduation', shower: 'Baby or bridal shower', corporate: 'Work / team treat', other: 'Something else' },
+      date: 'Date', time: 'Time', optional: '(optional)', guests: 'Number of guests', name: 'Your name', phone: 'Phone', email: 'Email', notes: 'Anything we should know?',
+      send: 'Send request', celThanks: 'Thank you!', celThanksSub: 'We received your request and will contact you soon to plan your celebration.',
+      birthday: 'Birthday', birthdayWhy: '(optional — for a birthday treat)', month: 'Month', day: 'Day', consent: 'Yes, send me news, offers and event updates. I can unsubscribe at any time.',
+      rwJoin: 'Also join our Rewards and earn points on every order (needs your phone number)', rwPin: 'Choose a 4-digit Rewards PIN', join: 'Sign me up',
+      sgThanks: "You're on the list!", sgDone: 'Thanks for joining. Watch for our next offer.', sgDoneRw: 'You also joined our Rewards — use your phone number and PIN when you order.', sgUpdated: 'We updated your details.',
+      eName: 'Please enter your name.', eContact: 'Please give an email address or a phone number.', eConsent: 'Please tick the box to agree to hear from us.', ePin: 'The Rewards PIN must be 4 digits.', eRwPhone: 'Rewards needs your phone number.', eDate: 'Please choose a date.', eGuests: 'Please enter the number of guests.', eReach: 'Please give a phone number or an email address so we can reach you.',
+      rwExists: 'That phone number already has Rewards — you can use it when you order.', fine: n => `© ${new Date().getFullYear()} ${n}` },
+    es: { subtitle: 'Café y Heladería', menu: 'Menú', menuSub: 'Descubre nuestros favoritos del café y la heladería', promos: 'Promociones especiales', promosSub: 'Ofertas de temporada y antojos por tiempo limitado',
+      events: 'Eventos', eventsSub: 'Actividades del café, eventos de la comunidad y más', celebrate: 'Celebraciones', celebrateSub: 'Aniversarios, cumpleaños y ocasiones especiales',
+      signup: 'Suscríbete', signupSub: 'Únete a nuestra lista de novedades, ofertas y eventos', orderNow: 'Ordenar ahora', langOther: 'English',
+      noPromos: 'No hay promociones por ahora. ¡Vuelve pronto!', noEvents: 'Aún no hay eventos próximos. ¡Vuelve pronto!', offline: 'No se pudo cargar ahora. Inténtalo de nuevo en un momento.',
+      addCal: 'Agregar al calendario', allDay: 'Todo el día',
+      occasion: 'Ocasión', occ: { birthday: 'Cumpleaños', anniversary: 'Aniversario', graduation: 'Graduación', shower: 'Baby shower o despedida', corporate: 'Detalle para el trabajo / equipo', other: 'Otra ocasión' },
+      date: 'Fecha', time: 'Hora', optional: '(opcional)', guests: 'Número de invitados', name: 'Tu nombre', phone: 'Teléfono', email: 'Correo electrónico', notes: '¿Algo que debamos saber?',
+      send: 'Enviar solicitud', celThanks: '¡Gracias!', celThanksSub: 'Recibimos tu solicitud y te contactaremos pronto para planear tu celebración.',
+      birthday: 'Cumpleaños', birthdayWhy: '(opcional — para un detalle en tu cumpleaños)', month: 'Mes', day: 'Día', consent: 'Sí, envíenme novedades, ofertas y eventos. Puedo darme de baja cuando quiera.',
+      rwJoin: 'También unirme a Recompensas y ganar puntos en cada pedido (requiere tu teléfono)', rwPin: 'Elige un PIN de Recompensas de 4 dígitos', join: 'Suscribirme',
+      sgThanks: '¡Ya estás en la lista!', sgDone: 'Gracias por unirte. Espera nuestra próxima oferta.', sgDoneRw: 'También te uniste a Recompensas: usa tu teléfono y PIN al ordenar.', sgUpdated: 'Actualizamos tus datos.',
+      eName: 'Escribe tu nombre.', eContact: 'Escribe un correo o un teléfono.', eConsent: 'Marca la casilla para aceptar recibir noticias.', ePin: 'El PIN de Recompensas debe tener 4 dígitos.', eRwPhone: 'Recompensas necesita tu teléfono.', eDate: 'Elige una fecha.', eGuests: 'Escribe el número de invitados.', eReach: 'Escribe un teléfono o un correo para contactarte.',
+      rwExists: 'Ese teléfono ya tiene Recompensas; úsalo al ordenar.', fine: n => `© ${new Date().getFullYear()} ${n}` },
+  };
+  const t = k => (T[lang][k] !== undefined ? T[lang][k] : T.en[k]);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const tx = v => VK ? VK.txt(v, lang) : (v && (v[lang] || v.en)) || '';
+
+  /* ── header, hero, footer ── */
+  function paintStatic() {
+    document.documentElement.lang = lang;
+    if (VK) VK.applyBrand(lang);
+    document.title = (V && V.brand && (V.brand.short || V.brand.name)) || 'Home';
+    if (H.logo) { $('logo').src = H.logo; $('logo').alt = (V && V.brand.name) || ''; $('logo').hidden = false; $('wordmark').hidden = true; }
+    else { $('logo').hidden = true; $('wordmark').hidden = false; }
+    const hero = $('hero');
+    hero.querySelectorAll('img,.hero-fallback').forEach(n => n.remove());
+    if (H.hero) { const im = document.createElement('img'); im.src = H.hero; im.alt = tx(H.heroAlt) || ''; hero.appendChild(im); }
+    else { const d = document.createElement('div'); d.className = 'hero-fallback'; d.textContent = tx(V && V.brand && V.brand.tagline) || ''; hero.appendChild(d); }
+    document.querySelectorAll('[data-t]').forEach(el => { const v = t(el.dataset.t); if (typeof v === 'string') el.textContent = v; });
+    $('langBtn').textContent = lang === 'es' ? 'EN' : 'ES';
+    $('dLang').textContent = '🌐 ' + t('langOther');
+    $('lnMenu').href = menuHref(); $('dOrder').href = menuHref();
+    $('fine').textContent = t('fine')((V && V.brand.name) || '');
+    $('celIntro').textContent = tx(H.celebrationsIntro) || '';
+    $('sgIntro').textContent = tx(H.signupIntro) || '';
+    const occ = $('cOcc'), cur = occ.value;
+    occ.innerHTML = Object.entries(t('occ')).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); if (cur) occ.value = cur;
+    const mo = $('sMonth'), dy = $('sDay'), mv = mo.value, dv = dy.value;
+    mo.innerHTML = `<option value="">${t('month')}</option>` + Array.from({ length: 12 }, (_, i) => `<option value="${String(i + 1).padStart(2, '0')}">${new Date(2000, i, 1).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { month: 'long' })}</option>`).join('');
+    dy.innerHTML = `<option value="">${t('day')}</option>` + Array.from({ length: 31 }, (_, i) => `<option>${String(i + 1).padStart(2, '0')}</option>`).join('');
+    mo.value = mv; dy.value = dv;
+    paintSocials();
+  }
+  // Generic icons (not the companies' own logos); swap in official icon files if you like.
+  const ICON = {
+    instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6" stroke-linejoin="round"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5" stroke-linecap="round"/></svg>',
+    tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  };
+  const SOC_NAME = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
+  function paintSocials() {
+    const s = H.socials || {};
+    $('socials').innerHTML = Object.keys(ICON).filter(k => /^https:\/\//.test(s[k] || '')).map(k => `<a href="${esc(s[k])}" target="_blank" rel="noopener" aria-label="${SOC_NAME[k]}">${ICON[k]}<span>${SOC_NAME[k]}</span></a>`).join('');
+  }
+
+  /* ── navigation (#promos, #events, #celebrate, #signup) ── */
+  const PAGES = ['promos', 'events', 'celebrate', 'signup'];
+  function show() {
+    const h = location.hash.slice(1), p = PAGES.includes(h) ? h : 'home';
+    document.querySelectorAll('.page').forEach(el => el.classList.toggle('on', el.id === 'p-' + p));
+    window.scrollTo(0, 0);
+    closeDrawer();
+    if (p === 'promos') loadPromos();
+    if (p === 'events') loadEvents();
+    if (p === 'signup') checkRewards();
+  }
+  window.addEventListener('hashchange', show);
+  document.addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go; return; }
+    if (e.target.closest('[data-back]')) { if (history.length > 1 && location.hash) history.back(); else location.hash = ''; }
+  });
+  const openDrawer = () => { $('drawer').classList.add('on'); $('scrim').classList.add('on'); };
+  function closeDrawer() { $('drawer').classList.remove('on'); $('scrim').classList.remove('on'); }
+  $('burger').onclick = openDrawer; $('scrim').onclick = closeDrawer;
+  const flip = () => { lang = lang === 'es' ? 'en' : 'es'; try { localStorage.setItem('soreal_lang', lang); } catch (e) {} paintStatic(); show(); };
+  $('langBtn').onclick = flip; $('dLang').onclick = flip;
+
+  async function get(path) { const r = await fetch(API + path); if (!r.ok) throw new Error(r.status); return r.json(); }
+  async function post(path, body) {
+    const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
+  }
+
+  /* ── promotions (staff edit them on the kitchen screen) ── */
+  async function loadPromos() {
+    const box = $('promoList'); box.innerHTML = '<div class="empty">…</div>';
+    try {
+      const d = await get('/promos');
+      const items = (d && d.items) || [];
+      box.innerHTML = items.length ? items.map(p => `<div class="card">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : ''}${p.badge ? `<span class="pbadge">${esc(p.badge)}</span>` : ''}<h3>${esc(tx(p.title))}</h3>${tx(p.text) ? `<p>${esc(tx(p.text))}</p>` : ''}</div>`).join('')
+        : `<div class="empty">${esc(t('noPromos'))}</div>`;
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(t('offline'))}</div>`; }
+  }
+
+  /* ── events ── */
+  let events = [];
+  const fmtTime = hm => { if (!hm) return ''; const [h, m] = hm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' }); };
+  async function loadEvents() {
+    const box = $('eventList'); box.innerHTML = '<div class="empty">…</div>';
+    try {
+      events = (await get('/community/events')).events || [];
+      box.innerHTML = events.length ? events.map((e, i) => {
+        const d = new Date(e.date + 'T12:00:00'), loc = lang === 'es' ? 'es-US' : 'en-US';
+        const when = (e.time ? fmtTime(e.time) + (e.endTime ? '–' + fmtTime(e.endTime) : '') : t('allDay')) + (e.place ? ' · ' + e.place : '');
+        return `<div class="card">${e.image ? `<img src="${esc(e.image)}" alt="" loading="lazy">` : ''}<div class="ev"><div class="date"><small>${esc(d.toLocaleDateString(loc, { month: 'short' }))}</small><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(loc, { weekday: 'short' }))}</small></div>
+          <div><h3>${esc(tx(e.title))}</h3><div class="meta">${esc(when)}</div>${tx(e.text) ? `<p>${esc(tx(e.text))}</p>` : ''}<button class="cal" data-ics="${i}">📅 ${esc(t('addCal'))}</button></div></div></div>`;
+      }).join('') : `<div class="empty">${esc(t('noEvents'))}</div>`;
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(t('offline'))}</div>`; }
+  }
+  $('eventList').addEventListener('click', e => {
+    const b = e.target.closest('[data-ics]'); if (!b) return;
+    const ev = events[Number(b.dataset.ics)]; if (!ev) return;
+    const d = ev.date.replace(/-/g, ''), hm = s => s.replace(':', '') + '00';
+    const nextDay = (() => { const x = new Date(ev.date + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10).replace(/-/g, ''); })();
+    const icsText = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//cafe//events//EN', 'BEGIN:VEVENT', 'UID:event-' + ev.id + '@' + location.hostname,
+      'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+      ev.time ? 'DTSTART:' + d + 'T' + hm(ev.time) : 'DTSTART;VALUE=DATE:' + d,
+      ev.time ? 'DTEND:' + d + 'T' + hm(ev.endTime || ev.time) : 'DTEND;VALUE=DATE:' + nextDay,
+      'SUMMARY:' + icsText(tx(ev.title) + ' — ' + ((V && V.brand.name) || '')), 'DESCRIPTION:' + icsText(tx(ev.text)), ev.place ? 'LOCATION:' + icsText(ev.place) : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
+    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'event.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  });
+
+  /* ── celebrations: request to staff ── */
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  $('cDate').min = today();
+  const msg = (id, text, ok) => { const m = $(id); m.textContent = text || ''; m.className = 'msg' + (text ? (ok ? ' ok' : ' err') : ''); };
+  $('celForm').addEventListener('submit', async e => {
+    e.preventDefault(); msg('celMsg', '');
+    if ($('cHp').value) return;                                  // filled only by bots
+    const body = { occasion: $('cOcc').value, date: $('cDate').value, time: $('cTime').value, guests: Number($('cGuests').value), name: $('cName').value.trim(), phone: $('cPhone').value.trim(), email: $('cEmail').value.trim(), notes: $('cNotes').value.trim(), lang };
+    if (!body.date) return msg('celMsg', t('eDate'));
+    if (!Number.isInteger(body.guests) || body.guests < 1) return msg('celMsg', t('eGuests'));
+    if (!body.name) return msg('celMsg', t('eName'));
+    if (!body.phone && !body.email) return msg('celMsg', t('eReach'));
+    $('celGo').disabled = true;
+    try {
+      const r = await post('/community/celebrations', body);
+      if (r.ok) { $('celForm').hidden = true; $('celDone').hidden = false; }
+      else msg('celMsg', r.j.error || t('offline'));
+    } catch (err) { msg('celMsg', t('offline')); }
+    $('celGo').disabled = false;
+  });
+
+  /* ── sign-up: news list + optional Rewards ── */
+  let rewardsOn = false;
+  async function checkRewards() {
+    if (rewardsOn) return;
+    try { const c = await get('/loyalty/config'); rewardsOn = !!(c && c.enabled); } catch (e) { rewardsOn = false; }
+    $('rwBox').hidden = !rewardsOn;
+  }
+  $('rwJoin').addEventListener('change', () => { $('rwPinRow').hidden = !$('rwJoin').checked; });
+  $('sgForm').addEventListener('submit', async e => {
+    e.preventDefault(); msg('sgMsg', '');
+    if ($('sHp').value) return;
+    const name = $('sName').value.trim(), email = $('sEmail').value.trim(), phone = $('sPhone').value.trim();
+    const birthday = $('sMonth').value && $('sDay').value ? $('sMonth').value + '-' + $('sDay').value : '';
+    const wantRw = rewardsOn && $('rwJoin').checked, pin = $('rwPin').value.trim();
+    if (!name) return msg('sgMsg', t('eName'));
+    if (!email && !phone) return msg('sgMsg', t('eContact'));
+    if (!$('sOk').checked) return msg('sgMsg', t('eConsent'));
+    if (wantRw && !phone) return msg('sgMsg', t('eRwPhone'));
+    if (wantRw && !/^\d{4}$/.test(pin)) return msg('sgMsg', t('ePin'));
+    $('sgGo').disabled = true;
+    try {
+      const r = await post('/community/signup', { name, email, phone, birthday, offers: true, lang });
+      if (!r.ok) { msg('sgMsg', r.j.error || t('offline')); $('sgGo').disabled = false; return; }
+      let rwNote = '';
+      if (wantRw) {
+        const j = await post('/loyalty/join', { phone, name, pin });
+        rwNote = j.ok ? t('sgDoneRw') : (j.j && j.j.code === 'exists') ? t('rwExists') : '';
+      }
+      $('sgForm').hidden = true; $('sgDone').hidden = false;
+      $('sgDoneSub').textContent = [r.j.updated ? t('sgUpdated') : t('sgDone'), rwNote].filter(Boolean).join(' ');
+    } catch (err) { msg('sgMsg', t('offline')); }
+    $('sgGo').disabled = false;
+  });
+
+  paintStatic(); show();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="venue.js"></script><!-- picks the venue; keep it before ideal-sync.js -->
+<script src="ideal-sync.js"></script><!-- Live Sync: does nothing unless switched on (see README) -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ideal — Kitchen View</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0F0D0B;
+      --surface:   #1A1512;
+      --surface2:  #231E1A;
+      --border:    rgba(255,255,255,0.08);
+      --gold:      #C9922A;
+      --gold-l:    #F0C96A;
+      --smoke:     #8A7F75;
+      --cream:     #FAF7F2;
+      --green:     #3CB371;
+      --green-bg:  rgba(60,179,113,0.12);
+      --amber:     #F59E0B;
+      --amber-bg:  rgba(245,158,11,0.12);
+      --blue:      #60A5FA;
+      --blue-bg:   rgba(96,165,250,0.12);
+      --red:       #F87171;
+      --red-bg:    rgba(248,113,113,0.12);
+    }
+    html,body { height: 100%; font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--cream); }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 1.5rem; height: 60px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .kitchen-logo { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--gold); }
+    .kitchen-badge { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--smoke); background: var(--surface2); padding: 4px 10px; border-radius: 4px; }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .live-label { font-size: 12px; color: var(--smoke); }
+    .clock { font-size: 14px; font-weight: 500; color: var(--cream); letter-spacing: 1px; }
+    .back-btn { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--smoke); font-size: 13px; font-family: 'DM Sans', sans-serif; cursor: pointer; text-decoration: none; transition: all 0.2s; }
+    .back-btn:hover { color: var(--cream); border-color: var(--smoke); }
+    .lang-toggle-btn {
+      display: flex; align-items: center; gap: 5px; padding: 6px 10px;
+      border-radius: 6px; border: 1px solid var(--border); background: transparent;
+      color: var(--smoke); font-size: 12px; font-family: 'DM Sans', sans-serif; cursor: pointer; transition: all 0.2s;
+    }
+    .lang-toggle-btn:hover { color: var(--cream); border-color: var(--smoke); }
+    .lang-toggle-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+    .lang-toggle-code { font-weight: 500; letter-spacing: 0.5px; }
+
+    /* ── Stats bar ── */
+    .stock-strip { display:none; padding:7px 16px; font-size:13px; background:#FBEBCB; color:#6F4705; border-bottom:1px solid rgba(0,0,0,.08); }
+    .stock-strip.on { display:block; } .stock-strip b { margin-right:4px; } .stock-strip .so { color:#9a3326; }
+    .stats-bar {
+      display: flex; gap: 1px; background: var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-cell {
+      flex: 1; padding: 0.9rem 1.25rem; background: var(--surface);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .stat-num { font-size: 26px; font-weight: 600; color: var(--cream); line-height: 1; }
+    .stat-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--smoke); }
+    .stat-cell.s-placed  .stat-num { color: var(--blue); }
+    .stat-cell.s-prep    .stat-num { color: var(--amber); }
+    .stat-cell.s-ready   .stat-num { color: var(--green); }
+    .stat-cell.s-done    .stat-num { color: var(--smoke); }
+
+    /* ── Column layout ── */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      min-height: calc(100vh - 117px);
+      align-items: start;
+    }
+    .col { background: var(--bg); display: flex; flex-direction: column; }
+    .col-header {
+      padding: 0.85rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+      position: sticky; top: 60px; background: var(--bg); z-index: 10;
+    }
+    .col-dot { width: 9px; height: 9px; border-radius: 50%; }
+    .col-dot.placed  { background: var(--blue); }
+    .col-dot.prep    { background: var(--amber); }
+    .col-dot.ready   { background: var(--green); }
+    .col-dot.done    { background: var(--smoke); }
+    .col-title { font-size: 12px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+    .col-title.placed { color: var(--blue); }
+    .col-title.prep   { color: var(--amber); }
+    .col-title.ready  { color: var(--green); }
+    .col-title.done   { color: var(--smoke); }
+    .col-count { margin-left: auto; font-size: 12px; font-weight: 600; background: var(--surface2); color: var(--smoke); border-radius: 100px; padding: 2px 8px; }
+
+    .col-body { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; }
+
+    /* ── Order card ── */
+    .order-card {
+      background: var(--surface); border-radius: 10px; overflow: hidden;
+      border: 1px solid var(--border);
+      transition: border-color 0.2s, transform 0.15s;
+      animation: slideIn 0.3s ease;
+    }
+    @keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+    .order-card:hover { border-color: rgba(255,255,255,0.18); transform: translateY(-1px); }
+
+    .order-card.status-placed  { border-top: 3px solid var(--blue); }
+    .order-card.status-prep    { border-top: 3px solid var(--amber); }
+    .order-card.status-ready   { border-top: 3px solid var(--green); }
+    .order-card.status-done    { border-top: 3px solid #444; opacity: 0.6; }
+
+    .card-head {
+      padding: 0.75rem 0.9rem 0.5rem;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    }
+    .card-order-num { font-size: 15px; font-weight: 600; color: var(--cream); }
+    .card-type-badge {
+      font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+      padding: 3px 7px; border-radius: 3px; white-space: nowrap;
+    }
+    .badge-dine-in   { background: rgba(201,146,42,0.15); color: var(--gold-l); }
+    .badge-takeout   { background: rgba(96,165,250,0.15); color: var(--blue); }
+    .badge-delivery  { background: rgba(248,113,113,0.15); color: var(--red); }
+
+    .card-customer { padding: 0 0.9rem 0.5rem; font-size: 13px; color: var(--smoke); }
+    .card-customer strong { color: var(--cream); font-weight: 500; }
+
+    .card-items { padding: 0.5rem 0.9rem; border-top: 1px solid var(--border); }
+    .card-item-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 0.3rem 0; border-bottom: 0.5px solid rgba(255,255,255,0.04);
+    }
+    .card-item-row:last-child { border-bottom: none; }
+    .item-qty-badge {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--surface2); color: var(--gold);
+      font-size: 11px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .item-name-text { font-size: 13px; color: var(--cream); flex: 1; }
+    .item-customization { font-size: 11px; color: var(--gold); margin-top: 2px; }
+    .item-check { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border); cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .item-check.checked { background: var(--green); border-color: var(--green); }
+    .item-check.checked::after { content:'✓'; font-size: 10px; color: #fff; }
+
+    .card-notes {
+      padding: 0.4rem 0.9rem; margin: 0.4rem 0.9rem;
+      background: var(--surface2); border-radius: 6px;
+      font-size: 12px; color: var(--smoke); font-style: italic;
+      display: none;
+    }
+    .card-notes.has-notes { display: block; }
+    /* payment line on every ticket: paid (green) or still to collect (amber) */
+    .card-pay { margin: 0 1rem 0.6rem; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .card-pay.paid { background: var(--green-bg); color: var(--green); }
+    .card-pay.due  { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+    .card-pay .pay-amt { font-weight: 700; white-space: nowrap; }
+    .card-pay .pay-right { display: flex; align-items: center; gap: 6px; }
+    .card-pay .action-btn.pay-btn { flex: none; width: auto; padding: 5px 10px; font-size: 12px; border-radius: 5px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+    .card-pay .action-btn.pay-btn:hover { background: rgba(255,255,255,0.08); }
+    .card-pay .action-btn.pay-undo { border: none; padding: 5px 4px; text-decoration: underline; opacity: 0.8; font-weight: 400; }
+
+    .card-people { padding: 0.5rem 0.9rem; border-top: 1px solid var(--border); }
+    .card-people-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--smoke); margin-bottom: 0.4rem; font-weight: 600; }
+    .card-person-row { display: flex; gap: 8px; padding: 0.25rem 0; font-size: 12.5px; }
+    .card-person-name { color: var(--gold-l); font-weight: 600; flex-shrink: 0; min-width: 64px; }
+    .card-person-items { color: var(--cream); }
+    .card-person-row.unassigned .card-person-name { color: var(--amber); }
+    .card-person-row.unassigned .card-person-items { color: var(--amber); }
+
+    .card-clock-row {
+      padding: 0.4rem 0.9rem 0; font-size: 10.5px; color: var(--smoke);
+      display: flex; justify-content: space-between; gap: 8px;
+    }
+
+    .card-timing {
+      padding: 0.5rem 0.9rem;
+      display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--border);
+    }
+    .elapsed { font-size: 12px; color: var(--smoke); }
+    .elapsed.warn  { color: var(--amber); }
+    .elapsed.alert { color: var(--red); }
+    .elapsed-num   { font-weight: 600; }
+
+    .eta-badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 3px;
+      background: var(--surface2); color: var(--smoke);
+    }
+
+    /* status action buttons */
+    .card-actions { padding: 0.65rem 0.9rem; display: flex; gap: 6px; border-top: 1px solid var(--border); }
+    .action-btn {
+      flex: 1; padding: 8px 4px; border-radius: 6px; border: none;
+      font-size: 12px; font-weight: 500; font-family: 'DM Sans', sans-serif;
+      cursor: pointer; transition: all 0.2s; text-align: center;
+    }
+    .btn-prep    { background: var(--amber-bg); color: var(--amber); }
+    .btn-prep:hover { background: var(--amber); color: #000; }
+    .btn-ready   { background: var(--green-bg); color: var(--green); }
+    .btn-ready:hover { background: var(--green); color: #000; }
+    .btn-remove  { background: var(--red-bg); color: var(--red); }
+    .btn-remove:hover { background: var(--red); color: #fff; }
+    .btn-cancel  { flex: 0 0 auto; padding: 8px 10px; background: transparent; color: var(--smoke); border: 1px solid var(--border); }
+    .btn-cancel:hover { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+    .order-card.status-cancelled { border-top: 3px solid var(--red); opacity: 0.75; }
+    .cancel-banner { margin: 0 0.9rem 0.6rem; padding: 7px 10px; border-radius: 6px; background: var(--red-bg); color: var(--red); font-size: 12px; }
+    .dialog-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 900; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .dialog-backdrop.open { display: flex; }
+    .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem 1.3rem; width: 400px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; }
+    .dialog-title { font-size: 17px; font-weight: 600; color: var(--cream); }
+    .dialog-warn { font-size: 12.5px; padding: 8px 10px; border-radius: 6px; background: var(--amber-bg); color: var(--amber); }
+    .dialog select, .dialog input[type=text] { width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); color: var(--cream); font-family: 'DM Sans', sans-serif; font-size: 13px; }
+    .dialog-actions { display: flex; gap: 8px; margin-top: 4px; }
+    .dialog-actions button { flex: 1; padding: 10px; border-radius: 6px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500; }
+    .dlg-keep { background: var(--surface2); color: var(--cream); } .dlg-danger { background: var(--red); color: #fff; }
+    /* menu editor */
+    .menu-list-cat { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--smoke); padding: 10px 1.1rem 4px; }
+    .menu-row { display: flex; align-items: center; gap: 8px; padding: 8px 1.1rem; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--cream); }
+    .menu-row .mr-name { flex: 1; min-width: 0; } .menu-row .mr-name small { display: block; color: var(--smoke); font-size: 11px; }
+    .menu-row .mr-price { color: var(--amber); font-weight: 600; }
+    .rs-nav { display:flex; gap:8px; align-items:center; padding:.9rem 1.1rem; border-bottom:1px solid var(--border); }
+    .rs-nav input[type=date], .rs-in { padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--surface2); color:var(--cream); font-family:'DM Sans',sans-serif; font-size:13px; }
+    .rs-free { padding:.7rem 1.1rem; font-size:12.5px; color:var(--smoke); border-bottom:1px solid var(--border); } .rs-free b { color:var(--cream); }
+    .rs-chip { display:inline-block; margin:3px 6px 3px 0; padding:3px 10px; border-radius:20px; background:var(--surface2); color:var(--cream); font-size:12px; }
+    .rs-row { padding:.8rem 1.1rem; border-bottom:1px solid var(--border); } .rs-row.done { opacity:.5; }
+    .rs-top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; } .rs-time { font-weight:700; font-size:15px; color:var(--amber); }
+    .rs-meta { font-size:12px; color:var(--smoke); margin:3px 0; } .rs-meta a { color:var(--smoke); }
+    .rs-acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; }
+    .rs-badge { font-size:11px; padding:2px 8px; border-radius:20px; background:var(--surface2); color:var(--cream); } .rs-badge.warn { background:#5B3A0E; color:#F5C26B; } .rs-badge.ok { background:#12402B; color:#7DDBA5; }
+    .rs-form { padding:1rem 1.1rem; display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--border); } .rs-form .r2 { display:flex; gap:8px; } .rs-form .r2 > * { flex:1; min-width:0; }
+    .rs-form label { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--smoke); }
+    .rs-set { padding:.4rem 1.1rem 1.4rem; } .rs-set summary { cursor:pointer; padding:.7rem 0; color:var(--cream); font-size:13px; }
+    .rs-grid { display:grid; grid-template-columns:1fr 70px 60px 34px; gap:6px; margin-bottom:6px; align-items:center; } .rs-hrs { display:grid; grid-template-columns:48px 1fr 1fr 70px; gap:6px; margin-bottom:6px; align-items:center; font-size:12px; color:var(--smoke); }
+    .mini-btn { padding: 5px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface2); color: var(--cream); font-size: 11.5px; cursor: pointer; font-family: 'DM Sans', sans-serif; }
+    .mini-btn.danger:hover, .mini-btn.confirming { background: var(--red); color: #fff; border-color: var(--red); }
+    .menu-form { padding: 1rem 1.1rem 1.4rem; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); }
+    .menu-form label { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--smoke); }
+    .menu-form input[type=text], .menu-form input[type=number], .menu-form select { width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); color: var(--cream); font-family: 'DM Sans', sans-serif; font-size: 13px; }
+    .menu-form .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--cream); text-transform: none; letter-spacing: 0; }
+    .menu-msg { font-size: 12.5px; min-height: 16px; } .menu-msg.bad { color: var(--red); } .menu-msg.ok { color: var(--green); }
+    .btn-back-status { background: var(--surface2); color: var(--smoke); }
+    .btn-back-status:hover { background: var(--border); color: var(--cream); }
+
+    /* ── Empty col ── */
+    .col-empty { padding: 2rem 1rem; text-align: center; color: var(--smoke); font-size: 13px; }
+    .col-empty-icon { font-size: 28px; margin-bottom: 8px; opacity: 0.4; }
+
+    /* ── Toast notification ── */
+    .toast-wrap { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 999; pointer-events: none; }
+    .toast {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px 16px; font-size: 13px; color: var(--cream);
+      display: flex; align-items: center; gap: 10px;
+      animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+      pointer-events: all;
+    }
+    @keyframes toastIn  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes toastOut { from{opacity:1} to{opacity:0} }
+    .toast-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── Demo seed button ── */
+    .seed-btn {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      padding: 10px 22px; border-radius: 100px;
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--smoke); font-size: 13px; font-family: 'DM Sans', sans-serif;
+      cursor: pointer; transition: all 0.2s; z-index: 50;
+    }
+    .seed-btn:hover { color: var(--cream); border-color: var(--smoke); }
+
+    /* ── Service Requests bell ── */
+    .service-bell-btn {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--smoke); cursor: pointer; transition: all 0.2s;
+    }
+    .service-bell-btn:hover { color: var(--cream); border-color: var(--smoke); }
+    .service-bell-btn.has-pending { color: var(--amber); border-color: rgba(245,158,11,0.4); }
+    .service-bell-btn svg { width: 16px; height: 16px; }
+    .service-bell-count {
+      position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px;
+      border-radius: 100px; background: var(--red); color: #fff;
+      font-size: 10px; font-weight: 600; display: none;
+      align-items: center; justify-content: center; padding: 0 4px;
+      border: 2px solid var(--surface);
+    }
+    .service-bell-count.visible { display: flex; }
+
+    /* ── Service Requests panel ── */
+    .service-panel-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 800;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .service-panel-backdrop.open { opacity: 1; pointer-events: all; }
+    .service-panel {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 92vw;
+      background: var(--surface); border-left: 1px solid var(--border);
+      z-index: 801; display: flex; flex-direction: column;
+      transform: translateX(100%); transition: transform 0.3s cubic-bezier(.4,0,.2,1);
+      box-shadow: -12px 0 30px rgba(0,0,0,0.3);
+    }
+    .service-panel.open { transform: translateX(0); }
+    .service-panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .service-panel-title { font-family: 'Playfair Display', serif; font-size: 18px; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+    .service-panel-close { background: none; border: none; font-size: 20px; color: var(--smoke); cursor: pointer; line-height: 1; }
+    .service-panel-close:hover { color: var(--cream); }
+    .service-panel-tabs { display: flex; gap: 6px; padding: 0.9rem 1.25rem 0; flex-shrink: 0; }
+    .service-tab {
+      padding: 6px 14px; border-radius: 100px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: transparent; color: var(--smoke);
+      cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.2s;
+    }
+    .service-tab.active { background: var(--gold); color: #1A1512; border-color: var(--gold); }
+    .service-panel-list { flex: 1; overflow-y: auto; padding: 1rem 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.7rem; }
+    .service-empty { text-align: center; padding: 3rem 1rem; color: var(--smoke); font-size: 13px; }
+    .service-empty-icon { font-size: 30px; margin-bottom: 10px; opacity: 0.4; }
+
+    .service-card {
+      background: var(--surface2); border-radius: 10px; border: 1px solid var(--border);
+      overflow: hidden; animation: slideIn 0.3s ease;
+    }
+    .service-card.resolved { opacity: 0.55; }
+    .service-card-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.75rem 0.9rem 0.5rem; gap: 8px;
+    }
+    .service-card-table { font-size: 14px; font-weight: 600; color: var(--cream); }
+    .service-card-time { font-size: 11px; color: var(--smoke); }
+    .service-card-reason {
+      padding: 0 0.9rem 0.7rem; font-size: 13px; color: var(--gold-l);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .service-card-actions { padding: 0 0.9rem 0.75rem; display: flex; gap: 6px; }
+    .service-resolve-btn {
+      flex: 1; padding: 7px 4px; border-radius: 6px; border: none;
+      background: var(--green-bg); color: var(--green); font-size: 12px; font-weight: 500;
+      font-family: 'DM Sans', sans-serif; cursor: pointer; transition: all 0.2s;
+    }
+    .service-resolve-btn:hover { background: var(--green); color: #000; }
+    .service-clear-btn {
+      flex: 1; padding: 7px 4px; border-radius: 6px; border: none;
+      background: var(--red-bg); color: var(--red); font-size: 12px; font-weight: 500;
+      font-family: 'DM Sans', sans-serif; cursor: pointer; transition: all 0.2s;
+    }
+    .service-clear-btn:hover { background: var(--red); color: #fff; }
+
+    /* ── Tables management ── */
+    .tables-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--smoke); cursor: pointer; transition: all 0.2s;
+    }
+    .tables-btn:hover { color: var(--cream); border-color: var(--smoke); }
+    .tables-btn.has-full { color: var(--amber); border-color: rgba(245,158,11,0.4); }
+    .tables-btn svg { width: 16px; height: 16px; }
+    /* Guests panel (home page: celebration requests, events, sign-ups) */
+    .gs-btn { position: relative; }
+    .gs-count { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #EF4444; color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .gs-tabs { display: flex; gap: 6px; padding: .6rem 1.1rem; border-bottom: 1px solid var(--border); }
+    .gs-tabs button { flex: 1; padding: 7px 6px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface2); color: var(--smoke); font: 600 12px 'DM Sans', sans-serif; cursor: pointer; }
+    .gs-tabs button.on { background: var(--gold); border-color: var(--gold); color: #111; }
+    .gs-req { padding: .8rem 1.1rem; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--cream); }
+    .gs-req .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+    .gs-req .meta { color: var(--smoke); margin: 3px 0; line-height: 1.5; }
+    .gs-req .meta a { color: var(--gold-l, #E6B95C); }
+    .gs-req .notes { background: var(--surface2); border-radius: 6px; padding: 6px 8px; margin: 4px 0; white-space: pre-wrap; }
+    .gs-req .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .gs-pill { font-size: 10.5px; font-weight: 700; border-radius: 9px; padding: 2px 8px; text-transform: uppercase; letter-spacing: .04em; }
+    .gs-pill.new { background: rgba(239,68,68,.18); color: #F87171; } .gs-pill.contacted { background: var(--amber-bg); color: var(--amber); }
+    .gs-pill.confirmed { background: var(--green-bg); color: var(--green); } .gs-pill.declined { background: var(--surface2); color: var(--smoke); }
+    .gs-sum { padding: .9rem 1.1rem; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); color: var(--cream); font-size: 14px; }
+
+    .tables-panel-list { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; }
+    .service-panel-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+    .specials-panel-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.7rem; }
+    .special-row { display: flex; align-items: center; gap: 10px; padding: 0.4rem 0; }
+    .special-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--gold); cursor: pointer; flex-shrink: 0; }
+    .special-row label { font-size: 13px; color: var(--cream); cursor: pointer; }
+    .table-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface2); border-radius: 8px; padding: 0.7rem 0.9rem;
+    }
+    .table-row-name { font-size: 13.5px; font-weight: 500; color: var(--cream); }
+    .table-toggle-btn {
+      padding: 5px 12px; border-radius: 100px; border: none; font-size: 11.5px; font-weight: 600;
+      cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.2s; min-width: 82px;
+    }
+    .table-toggle-btn.available { background: var(--green-bg); color: var(--green); }
+    .table-toggle-btn.available:hover { background: var(--green); color: #000; }
+    .table-toggle-btn.occupied { background: var(--red-bg); color: var(--red); }
+    .table-toggle-btn.occupied:hover { background: var(--red); color: #fff; }
+    .wait-time-row {
+      padding: 1rem 1.25rem; border-top: 1px solid var(--border); flex-shrink: 0;
+      display: flex; flex-direction: column; gap: 0.6rem;
+    }
+    .wait-time-label { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--smoke); font-weight: 600; }
+    .wait-time-input-row { display: flex; gap: 8px; align-items: center; }
+    .wait-time-input {
+      flex: 1; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--cream); font-family: 'DM Sans', sans-serif; font-size: 13px; outline: none;
+    }
+    .wait-time-input:focus { border-color: var(--gold); }
+    .wait-time-save-btn {
+      padding: 9px 16px; border-radius: 6px; border: none; background: var(--gold); color: #1A1512;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: background 0.2s;
+    }
+    .wait-time-save-btn:hover { background: var(--gold-l); }
+    .wait-time-hint { font-size: 11px; color: var(--smoke); line-height: 1.5; }
+
+    @media (max-width: 900px) {
+      .board { grid-template-columns: 1fr 1fr; }
+      .stats-bar { display: none; }
+    }
+    @media (max-width: 560px) {
+      .board { grid-template-columns: 1fr; }
+      .service-panel { width: 100%; max-width: 100vw; }
+    }
+
+    /* ── Kitchen sign-in + home (section tiles) ── */
+    .kh-screen { position: fixed; inset: 0; z-index: 400; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; }
+    .kh-screen[hidden] { display: none; }
+    .kh-top { display: flex; align-items: center; gap: 12px; padding: 0 1.5rem; min-height: 64px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .kh-top .kitchen-logo { flex: 1; }
+    .kh-top button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--smoke); font: 500 13px 'DM Sans', sans-serif; cursor: pointer; min-height: 40px; }
+    .kh-top button:hover { color: var(--cream); border-color: var(--smoke); }
+    .kh-who { font-size: 13px; color: var(--smoke); }
+    .kh-main { width: 100%; max-width: 1100px; margin: 0 auto; padding: 1.6rem 1.5rem 2.5rem; }
+    .kh-hello { font-family: 'Playfair Display', serif; font-size: 28px; color: var(--cream); }
+    .kh-sub { color: var(--smoke); font-size: 14px; margin: 4px 0 1.4rem; }
+    .kh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .kh-tile { position: relative; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 18px 16px; color: var(--cream); cursor: pointer; font-family: 'DM Sans', sans-serif; min-height: 132px; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s, transform .1s; }
+    .kh-tile:hover { border-color: rgba(201,146,42,.55); }
+    .kh-tile:active { transform: scale(.98); }
+    .kh-tile .kh-ic { font-size: 30px; line-height: 1; }
+    .kh-tile b { font-size: 18px; font-weight: 600; margin-top: 6px; }
+    .kh-tile small { font-size: 13px; color: var(--smoke); line-height: 1.35; }
+    .kh-tile.main { grid-column: 1 / -1; min-height: 120px; background: linear-gradient(135deg, #2A2017, var(--surface)); border-color: rgba(201,146,42,.35); flex-direction: row; align-items: center; gap: 18px; }
+    .kh-tile.main .kh-ic { font-size: 42px; }
+    .kh-tile.main .kh-txt { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .kh-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+    .kh-stats span { background: var(--surface2); border-radius: 20px; padding: 5px 12px; font-size: 13px; color: var(--smoke); }
+    .kh-stats span b { font-size: 15px; margin: 0 3px 0 0; color: var(--cream); }
+    .kh-stats .new b { color: var(--amber); }
+    .kh-tile.alert { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber-bg); }
+    .kh-badge { position: absolute; top: 14px; right: 14px; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--amber); color: #1A1512; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+    .kh-login { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .kh-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px 26px; width: 340px; max-width: 100%; text-align: center; }
+    .kh-card h2 { font-family: 'Playfair Display', serif; font-size: 26px; color: var(--gold); font-weight: 600; }
+    .kh-card .kh-sub { margin: 4px 0 16px; }
+    .kh-dots { display: flex; justify-content: center; gap: 10px; height: 20px; margin: 4px 0 14px; }
+    .kh-dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); display: block; }
+    .kh-dots i.on { background: var(--gold); border-color: var(--gold); }
+    .kh-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .kh-pad button { min-height: 60px; font: 500 22px 'DM Sans', sans-serif; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--cream); cursor: pointer; }
+    .kh-pad button:active { transform: scale(.97); background: #2E2722; }
+    .kh-err { color: var(--red); min-height: 20px; font-size: 13px; margin-top: 12px; }
+    .kh-retry { margin-top: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--cream); font: 13px 'DM Sans', sans-serif; cursor: pointer; }
+    .kh-top-logo { height: 54px; width: auto; display: block; margin: 6px 0; }
+    .topbar .kh-top-logo { height: 48px; margin: 0; }
+    .kh-card-logo { width: 190px; max-width: 70%; height: auto; display: block; margin: 0 auto 8px; }
+    .kh-note { background: var(--amber-bg); border: 1px solid rgba(245,158,11,.4); color: var(--cream); border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.45; margin: -.4rem 0 1rem; }
+    .gs-count[hidden] { display: none !important; }
+    .kh-home-btn { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(201,146,42,.45); background: transparent; color: var(--gold-l); font: 500 13px 'DM Sans', sans-serif; cursor: pointer; }
+    .kh-home-btn:hover { background: rgba(201,146,42,.12); }
+    @media (max-width: 600px) {
+      /* phones: logo, clock, Home and language on the first row; every section button on a second row */
+      .topbar { height: auto; flex-wrap: wrap; padding: 6px .8rem 8px; gap: 8px; }
+      .topbar-left { flex: 1; }
+      .topbar-left .kitchen-badge, .topbar-right .live-label, .topbar-right .live-dot { display: none !important; }
+      .topbar-right { display: contents; }
+      .topbar-right::before { content: ''; flex-basis: 100%; height: 0; order: 9; }   /* line break before the section buttons */
+      .topbar-right .service-bell-btn, .topbar-right .tables-btn { order: 10; width: 42px; height: 42px; }
+      .topbar-right .back-btn { display: none !important; }   /* link to the guest ordering page; not a kitchen section */
+      .kh-top-logo, .topbar .kh-top-logo { height: 44px; }
+      .kh-top { padding: 0 1rem; } .kh-main { padding: 1.2rem 1rem 2rem; } .kh-hello { font-size: 23px; }
+      .kh-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .kh-tile { min-height: 118px; padding: 14px; } .kh-tile b { font-size: 16px; } .kh-tile small { font-size: 12px; }
+      .kh-tile.main { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .kh-who { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sign-in (staff PIN, same PINs as the POS) -->
+  <div class="kh-screen" id="khLogin" hidden>
+    <div class="kh-top"><div class="kitchen-logo" data-brand="short">Ideal</div><button id="khLoginLang"></button></div>
+    <div class="kh-login"><div class="kh-card">
+      <h2 data-brand="short">Ideal</h2>
+      <div class="kh-sub" id="khLoginSub"></div>
+      <div class="kh-dots" id="khDots"></div>
+      <div class="kh-pad" id="khPad"></div>
+      <div class="kh-err" id="khErr"></div>
+      <button class="kh-retry" id="khRetry" hidden></button>
+    </div></div>
+  </div>
+
+  <!-- Kitchen home: pick a section -->
+  <div class="kh-screen" id="khHome" hidden>
+    <div class="kh-top">
+      <div class="kitchen-logo" data-brand="short">Ideal</div>
+      <span class="kh-who" id="khWho"></span>
+      <span class="clock" id="khClock"></span>
+      <button id="khLang"></button>
+      <button id="khOut"></button>
+    </div>
+    <div class="kh-main">
+      <div class="kh-hello" id="khHello"></div>
+      <div class="kh-sub" id="khHelloSub"></div>
+      <div class="kh-note" id="khNote" hidden></div>
+      <div class="kh-grid" id="khGrid"></div>
+    </div>
+  </div>
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="kitchen-logo" data-brand="short">Ideal</div>
+      <div class="kitchen-badge" data-i18n="kitchenBadge">🍳 Kitchen Display</div>
+    </div>
+    <div class="topbar-right">
+      <div class="live-dot"></div>
+      <div class="live-label" data-i18n="live">Live</div>
+      <div class="clock" id="clock">--:--</div>
+      <button class="kh-home-btn" id="khHomeBtn" aria-label="Kitchen home">⌂ <span id="khHomeBtnTxt">Home</span></button>
+      <button class="lang-toggle-btn" id="langToggle" aria-label="Change language">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9s1.3-6.4 3.8-9z" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="lang-toggle-code" id="langToggleCode">EN</span>
+      </button>
+      <button class="service-bell-btn" id="serviceBellBtn" aria-label="Service requests">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a7 7 0 0 0-7 7v3.6c0 .6-.2 1.2-.6 1.7L3 16.5c-.6.8 0 2 1 2h16c1 0 1.6-1.2 1-2l-1.4-2.2c-.4-.5-.6-1.1-.6-1.7V9a7 7 0 0 0-7-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 20.5a2.5 2.5 0 0 0 5 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="service-bell-count" id="serviceBellCount">0</span>
+      </button>
+      <button class="tables-btn" id="tablesBtn" aria-label="Table management">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="10" width="18" height="4" rx="1" stroke="currentColor" stroke-width="1.6"/><path d="M5 14v5M19 14v5M9 6h6M12 6v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="service-bell-btn" id="resPanelBtn" aria-label="Reservations" title="Reservations" style="display:none">
+        <span style="font-size:17px;line-height:1">📅</span>
+        <span class="service-bell-count" id="resPanelBtnCount">0</span>
+      </button>
+      <button class="tables-btn" id="promoPanelBtn" aria-label="Promotions" title="Promotions" style="display:none"><span style="font-size:16px;line-height:1">📣</span></button>
+      <button class="tables-btn gs-btn" id="guestPanelBtn" aria-label="Guests: celebrations, events, sign-ups" title="Guests" style="display:none"><span style="font-size:16px;line-height:1">🎉</span><span class="gs-count" id="guestCount" hidden></span></button>
+      <button class="tables-btn" id="menuEditBtn" aria-label="Edit menu" title="Menu">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 4h14M5 9h14M5 14h9M5 19h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="service-bell-btn" id="waitlistPanelBtn" aria-label="Waitlist">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M4 20c0-3.5 3.5-6 8-6s8 2.5 8 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="service-bell-count" id="waitlistPanelBtnCount">0</span>
+      </button>
+      <a href="kiosk.html" class="back-btn" data-i18n="menuLink">← Menu</a>
+    </div>
+  </div>
+
+  <div class="stock-strip" id="stockStrip" role="status"></div>
+
+  <!-- Stats bar -->
+  <div class="stats-bar">
+    <div class="stat-cell s-placed"><div class="stat-num" id="statPlaced">0</div><div class="stat-label" data-i18n="statPlacedLabel">Placed</div></div>
+    <div class="stat-cell s-prep">  <div class="stat-num" id="statPrep">0</div>  <div class="stat-label" data-i18n="statPrepLabel">Preparing</div></div>
+    <div class="stat-cell s-ready"> <div class="stat-num" id="statReady">0</div> <div class="stat-label" data-i18n="statReadyLabel">Ready</div></div>
+    <div class="stat-cell s-done">  <div class="stat-num" id="statDone">0</div>  <div class="stat-label" data-i18n="statDoneLabel">Completed</div></div>
+  </div>
+
+  <!-- Kanban board -->
+  <div class="board">
+    <div class="col">
+      <div class="col-header"><span class="col-dot placed"></span><span class="col-title placed" data-i18n="colPlaced">Placed</span><span class="col-count" id="cnt-placed">0</span></div>
+      <div class="col-body" id="col-placed"></div>
+    </div>
+    <div class="col">
+      <div class="col-header"><span class="col-dot prep"></span><span class="col-title prep" data-i18n="colPrep">Preparing</span><span class="col-count" id="cnt-prep">0</span></div>
+      <div class="col-body" id="col-prep"></div>
+    </div>
+    <div class="col">
+      <div class="col-header"><span class="col-dot ready"></span><span class="col-title ready" data-i18n="colReady">Ready</span><span class="col-count" id="cnt-ready">0</span></div>
+      <div class="col-body" id="col-ready"></div>
+    </div>
+    <div class="col">
+      <div class="col-header"><span class="col-dot done"></span><span class="col-title done" data-i18n="colDone">Completed</span><span class="col-count" id="cnt-done">0</span></div>
+      <div class="col-body" id="col-done"></div>
+    </div>
+  </div>
+
+  <!-- Service Requests panel -->
+  <div class="service-panel-backdrop" id="servicePanelBackdrop"></div>
+  <div class="service-panel" id="servicePanel" role="dialog" aria-modal="true" aria-label="Service requests">
+    <div class="service-panel-header">
+      <div class="service-panel-title" data-i18n="serviceRequestsTitle">🔔 Service Requests</div>
+      <button class="service-panel-close" id="servicePanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-tabs">
+      <button class="service-tab active" data-filter="pending" id="tabPending" data-i18n="pendingTab">Pending</button>
+      <button class="service-tab" data-filter="resolved" id="tabResolved" data-i18n="resolvedTab">Resolved</button>
+    </div>
+    <div class="service-panel-list" id="servicePanelList"></div>
+  </div>
+
+  <!-- Waitlist panel -->
+  <div class="service-panel-backdrop" id="waitlistPanelBackdrop"></div>
+  <div class="service-panel" id="waitlistPanel" role="dialog" aria-modal="true" aria-label="Waitlist">
+    <div class="service-panel-header">
+      <div class="service-panel-title" data-i18n="waitlistPanelTitle">🙋 Waitlist</div>
+      <button class="service-panel-close" id="waitlistPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-list" id="waitlistPanelBody"></div>
+  </div>
+
+  <!-- Tables management panel -->
+  <div class="service-panel-backdrop" id="tablesPanelBackdrop"></div>
+  <div class="service-panel" id="tablesPanel" role="dialog" aria-modal="true" aria-label="Table management">
+    <div class="service-panel-header">
+      <div class="service-panel-title" data-i18n="tablesTitle">🪑 Tables</div>
+      <button class="service-panel-close" id="tablesPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-body">
+    <div class="wait-time-row">
+      <div class="wait-time-label" data-i18n="tableCountLabel">Number of tables</div>
+      <div class="wait-time-input-row">
+        <input type="number" class="wait-time-input" id="tableCountInput" min="1" max="60" placeholder="10" />
+        <button class="wait-time-save-btn" id="tableCountSaveBtn" data-i18n="saveBtn">Save</button>
+      </div>
+      <div class="wait-time-hint" data-i18n="tableCountHint">Changes the table list below and what guests see when ordering.</div>
+    </div>
+    <div class="tables-panel-list" id="tablesPanelList"></div>
+    <div class="wait-time-row">
+      <div class="wait-time-label" data-i18n="waitTimeLabel">Estimated wait when full (minutes)</div>
+      <div class="wait-time-input-row">
+        <input type="number" class="wait-time-input" id="waitTimeInput" min="0" max="180" placeholder="15" />
+        <button class="wait-time-save-btn" id="waitTimeSaveBtn" data-i18n="saveBtn">Save</button>
+      </div>
+      <div class="wait-time-hint" data-i18n="waitTimeHint">Shown to guests only when every table is marked occupied.</div>
+    </div>
+    <div class="wait-time-row">
+      <div class="wait-time-label" data-i18n="paymentOptionsLabel">Payment Options</div>
+      <div class="table-row">
+        <div class="table-row-name" data-i18n="cardPaymentsLabel">Online Payments (Stripe &amp; PayPal)</div>
+        <button class="table-toggle-btn" id="stripeToggleBtn"></button>
+      </div>
+      <div class="wait-time-hint" data-i18n="stripeToggleHint">When off, guests see only Pay at the Counter.</div>
+    </div>
+    <div class="wait-time-row">
+      <div class="table-row">
+        <div class="table-row-name" data-i18n="smsNotificationsLabel">SMS Notifications</div>
+        <button class="table-toggle-btn" id="smsToggleBtn"></button>
+      </div>
+      <div class="wait-time-hint" data-i18n="smsToggleHint">Table-ready waitlist texts and order-ready pickup texts. Requires Twilio configured on the server.</div>
+    </div>
+    <div class="wait-time-row">
+      <div class="wait-time-label" data-i18n="specialsLabel">⭐ Today's Specials</div>
+      <div class="wait-time-hint" data-i18n="specialsHint">Pick which dishes show the Special badge and appear under the Specials tab.</div>
+      <div class="specials-panel-list" id="specialsPanelList"></div>
+      <button class="wait-time-save-btn" id="specialsSaveBtn" data-i18n="saveBtn" style="margin-top:0.6rem; align-self:flex-start;">Save</button>
+    </div>
+    </div>
+  </div>
+
+  <!-- Reservations panel -->
+  <div class="service-panel-backdrop" id="resPanelBackdrop"></div>
+  <div class="service-panel" id="resPanel" role="dialog" aria-modal="true" aria-label="Reservations" style="width:min(560px,100vw)">
+    <div class="service-panel-header">
+      <div class="service-panel-title" data-i18n="resPanelTitle">📅 Reservations</div>
+      <button class="service-panel-close" id="resPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-body" id="resPanelBody"></div>
+  </div>
+
+  <!-- Promotions panel -->
+  <div class="service-panel-backdrop" id="promoPanelBackdrop"></div>
+  <div class="service-panel" id="promoPanel" role="dialog" aria-modal="true" aria-label="Promotions">
+    <div class="service-panel-header">
+      <div class="service-panel-title" id="promoPanelTitle">📣 Promotions</div>
+      <button class="service-panel-close" id="promoPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-body" id="promoPanelBody"></div>
+  </div>
+
+  <!-- Menu editor panel -->
+  <div class="service-panel-backdrop" id="guestPanelBackdrop"></div>
+  <div class="service-panel" id="guestPanel" role="dialog" aria-modal="true" aria-label="Guests">
+    <div class="service-panel-header">
+      <div class="service-panel-title" id="guestPanelTitle">🎉 Guests</div>
+      <button class="service-panel-close" id="guestPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="gs-tabs" id="guestTabs"></div>
+    <div class="service-panel-body" id="guestPanelBody"></div>
+  </div>
+
+  <div class="service-panel-backdrop" id="menuPanelBackdrop"></div>
+  <div class="service-panel" id="menuPanel" role="dialog" aria-modal="true" aria-label="Menu editor">
+    <div class="service-panel-header">
+      <div class="service-panel-title" data-i18n="menuTitle">🍽 Menu</div>
+      <button class="service-panel-close" id="menuPanelClose" aria-label="Close">✕</button>
+    </div>
+    <div class="service-panel-body" id="menuPanelBody"></div>
+  </div>
+
+  <!-- Cancel order dialog -->
+  <div class="dialog-backdrop" id="cancelBackdrop">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cancelDlgTitle">
+      <div class="dialog-title" id="cancelDlgTitle"></div>
+      <div class="dialog-warn" id="cancelDlgWarn" style="display:none"></div>
+      <label for="cancelReason" style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--smoke)" data-i18n="cancelReasonLabel">Reason</label>
+      <select id="cancelReason"></select>
+      <input type="text" id="cancelNote" maxlength="120" data-i18n-placeholder="cancelNotePh" placeholder="Note (optional)" />
+      <div class="dialog-actions">
+        <button class="dlg-keep" id="cancelKeepBtn" data-i18n="keepOrder">Keep order</button>
+        <button class="dlg-danger" id="cancelConfirmBtn" data-i18n="confirmCancel">Cancel order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-wrap" id="toastWrap"></div>
+
+
+  <!-- Demo seed -->
+  <button class="seed-btn" id="seedBtn" data-i18n="addDemoOrder">＋ Add demo order</button>
+
+  <script>
+    /* ══════════════════════════════════════════
+       DATA STORE
+       Orders are kept in localStorage so the
+       kitchen page and menu page share state.
+    ══════════════════════════════════════════ */
+    const STORE_KEY = 'soreal_kitchen_orders';
+    const SERVICE_STORE_KEY = 'soreal_service_calls';
+
+    function loadOrders() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+      catch { return []; }
+    }
+
+    function saveOrders(orders) {
+      localStorage.setItem(STORE_KEY, JSON.stringify(orders));
+    }
+
+    /* ── Counter payments → POS ──────────────────────────────
+       With Live Sync + the staff key, Cash / Card asks the server to record the sale in the POS
+       (priced by the server from the menu), so it is in the sales reports and the cash drawer.
+       Without a server connection, or with the POS off, the ticket is marked paid here only. */
+    const payBusy = new Set();
+    async function posCall(path, body) {
+      const s = window.IdealSync;
+      if (!(s && s.enabled && s.url && s.key)) return { offline: true };
+      try {
+        const r = await fetch(s.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-key': s.key }, body: JSON.stringify(body || {}) });
+        const j = await r.json().catch(() => ({}));
+        return r.ok ? { ok: true, j } : { status: r.status, code: j.error, message: j.message || j.error || ('Error ' + r.status) };
+      } catch (e) { return { offline: true }; }
+    }
+    function adoptOrder(next) {                      // take the server's copy of the ticket
+      const all = loadOrders(); const i = all.findIndex(o => o.id === next.id);
+      if (i >= 0) all[i] = next; else all.push(next);
+      orders = all; saveOrders(orders); render();
+    }
+    async function collectAtCounter(order, method, btn) {
+      if (payBusy.has(order.id)) return; payBusy.add(order.id);
+      if (btn) btn.disabled = true;
+      const how = t(method === 'card' ? 'payCard' : 'payCash');
+      const r = await posCall('/kitchen/orders/' + encodeURIComponent(order.id) + '/collect', { method });
+      payBusy.delete(order.id);
+      if (r.ok) {
+        adoptOrder(r.j.order);
+        const c = r.j.order.collected || {};
+        showToast(t('toastPaidPos')(order.orderNum, how, c.amount || '', c.tabId || ''), '#3CB371');
+        if (r.j.giftUnverified) showToast(t('toastGiftUnverified'), '#F59E0B');
+        return;
+      }
+      if (r.offline || r.code === 'pos_off' || r.code === 'not_found') {   // no server / no POS / ticket never reached the server: mark it on the ticket only
+        const all = loadOrders(); const o = all.find(x => x.id === order.id) || order;
+        o.paid = true; o.collected = { method, at: Date.now() };
+        orders = all; saveOrders(orders); render();
+        showToast(t('toastPaid')(order.orderNum, how) + ' · ' + t('toastNotInPos'), '#F59E0B');
+        return;
+      }
+      if (btn) btn.disabled = false;
+      showToast(r.message, '#F87171');              // e.g. item no longer on the menu → ring it up in the POS
+    }
+    async function undoCollect(order, btn) {
+      if (payBusy.has(order.id)) return; payBusy.add(order.id);
+      if (btn) btn.disabled = true;
+      const inPos = order.collected && order.collected.tabId;
+      const r = inPos ? await posCall('/kitchen/orders/' + encodeURIComponent(order.id) + '/uncollect') : { local: true };
+      payBusy.delete(order.id);
+      if (r.ok) { adoptOrder(r.j.order); showToast(t('toastUnpaidPos')(order.orderNum), '#F59E0B'); return; }
+      if (r.local) {
+        const all = loadOrders(); const o = all.find(x => x.id === order.id) || order;
+        delete o.collected; o.paid = false;
+        orders = all; saveOrders(orders); render();
+        showToast(t('toastUnpaid')(order.orderNum), '#F59E0B');
+        return;
+      }
+      if (btn) btn.disabled = false;
+      showToast(r.offline ? t('toastUndoOffline') : r.message, '#F87171');
+    }
+
+    function loadServiceCalls() {
+      try { return JSON.parse(localStorage.getItem(SERVICE_STORE_KEY)) || []; }
+      catch { return []; }
+    }
+
+    function saveServiceCalls(calls) {
+      localStorage.setItem(SERVICE_STORE_KEY, JSON.stringify(calls));
+    }
+
+    let orders = loadOrders();
+    let serviceCalls = loadServiceCalls();
+
+    /* ══════════════════════════════════════════
+       I18N — shares the language preference set
+       on the customer-facing menu page
+    ══════════════════════════════════════════ */
+    let currentLang = localStorage.getItem('soreal_lang') === 'es' ? 'es' : 'en';
+
+    const I18N = {
+      en: {
+        kitchenBadge:'🍳 Kitchen Display', live:'Live', menuLink:'← Menu',
+        statPlacedLabel:'Placed', statPrepLabel:'Preparing', statReadyLabel:'Ready', statDoneLabel:'Completed',
+        colPlaced:'Placed', colPrep:'Preparing', colReady:'Ready', colDone:'Completed',
+        colEmptyPrep:'No orders being prepared', colEmptyDone:'No completed orders',
+        colEmptyOther: status => `No orders ${status}`,
+        typeLabels: { 'dine-in':'🍽 Dine In', 'takeout':'🥡 Takeout', 'delivery':'🛵 Delivery' },
+        startPreparing:'🔥 Start Preparing', backToPlaced:'← Placed', markReady:'✅ Mark Ready',
+        backToPrep:'← Prep', complete:'🎉 Complete', remove:'✕ Remove',
+        toastPrep:'🔥 Preparing', toastReady:'✅ Ready for pickup', toastDone:'🎉 Completed',
+        toastOrderRemoved:'Order removed',
+        cancelOrder:'Cancel', cancelDlgTitle: n => `Cancel order ${n}?`, cancelReasonLabel:'Reason', cancelNotePh:'Note (optional)', keepOrder:'Keep order', confirmCancel:'Cancel order',
+        cancelReasons:{ customer:'Customer asked to cancel', stock:'Out of stock', mistake:'Entered by mistake / duplicate', other:'Other' },
+        cancelledBadge:'Cancelled', cancelledBy: r => `Cancelled — ${r}`, etaCancelled:'Cancelled', toastOrderCancelled: n => `Order ${n} cancelled`,
+        cancelPaidWarn:'This order was paid online. Cancelling here does not refund it: refund it in your Stripe or PayPal dashboard.',
+        cancelPosWarn:'This ticket came from the POS. Cancelling here does not change the POS tab: void the items there too.',
+        promoTitle:'📣 Promotions', promoIntro:'Short messages shown in a strip along the bottom of the guest menu. Many promotions scroll.', promoNone:'No promotions yet. Add one below.', promoAddTitle:'Add a promotion', promoEditTitle:'Edit promotion',
+        promoTitleEn:'Title (English)', promoTitleEs:'Title (Spanish, optional)', promoTextEn:'Text (English, optional)', promoTextEs:'Text (Spanish, optional)', promoBadge:'Badge (emoji, optional)', promoImage:'Picture (file name or https address, optional)',
+        promoStart:'Start date (optional)', promoEnd:'End date (optional)', promoActive:'Show this promotion', promoAddBtn:'Add promotion', promoSaveBtn:'Save changes', promoCancel:'Cancel', promoEdit:'Edit', promoDelete:'Delete', promoConfirm:'Tap again to delete',
+        promoUp:'Move up', promoDown:'Move down', promoSaved:'Promotion saved', promoAdded:'Promotion added', promoDeleted:'Promotion deleted', promoLoading:'Loading…', promoNeedSync:'To edit promotions, open this screen with the staff Live Sync link.', promoKioskOnly:'Showing on the kiosk screen only.',
+        promoStatus:{ live:'Live', scheduled:'Scheduled', ended:'Ended', hidden:'Hidden' },
+        menuTitle:'🍽 Menu', menuNeedSync:'To edit the menu, open this screen with the staff Live Sync link (the one with the key).', menuLoading:'Loading menu…', menuOffline:'Could not reach the server.', menuNotEditable:'The server has no Live Sync set up, so the menu cannot be edited.',
+        menuAddTitle:'Add a menu item', menuEditTitle:'Edit menu item', menuNameEn:'Name (English)', menuNameEs:'Name (Spanish, optional)', menuCat:'Category', menuPrice:'Price ($)', menuDescEn:'Description (English, optional)', menuDescEs:'Description (Spanish, optional)',
+        resPanelTitle:'📅 Reservations', rsToday:'Today', rsFreeNow:'Free right now (for walk-ins and the waitlist)', rsFreeFor:'free {m} min', rsFreeAll:'free all day', rsNoneFree:'No table is free right now.', rsNone:'No reservations this day.', rsSeat:'Seat', rsDone:'Done', rsNoShow:'No-show', rsCancel:'Cancel', rsCancelSure:'Tap again to cancel', rsRefund:'Refund deposit', rsAddTitle:'Add a reservation', rsName:'Name', rsPhone:'Phone (optional)', rsParty:'Party', rsTime:'Time', rsTable:'Table', rsAuto:'Auto', rsNotes:'Notes', rsAdd:'Add', rsAddAnyway:'Add anyway', rsSettings:'Tables and hours', rsSave:'Save settings', rsAddTable:'+ Table', rsTableName:'Name', rsSeats:'Seats', rsOn:'On', rsClosed:'Closed', rsDuration:'Stay length (min)', rsSlot:'Time slots every (min)', rsLast:'Last seating before close (min)', rsLead:'Minimum notice (min)', rsAdvance:'Book up to (days ahead)', rsMaxParty:'Largest party online', rsDep:'Deposit per guest (cents, 0 = none)', rsDepMin:'Deposit from party of', rsCutoff:'Free cancellation until (hours before)', rsClosedDates:'Closed dates (2026-12-25, comma separated)', rsSaved:'Saved.', rsDays:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], rsSt_booked:'Booked', rsSt_pending:'Awaiting deposit', rsSt_seated:'Seated', rsSt_completed:'Done', rsSt_cancelled:'Cancelled', rsSt_no_show:'No-show', rsDepPaid:'Deposit paid', rsDepRefunded:'Deposit refunded', rsDepPending:'Deposit pending', rsNeedSync:'Reservations need Live Sync with the staff key.', rsOffline:'Could not reach the server.', rsGuest:'guest', rsStaff:'staff', rsNoTable:'No table', rsTexted:'texts on',
+        stockOutLabel:'Sold out', stockLowLabel:'Running low', menuSugar:'Offer sugar level (drinks)', menuSpice:'Offer spice level', menuAddBtn:'Add item', menuSaveBtn:'Save changes', menuCancelEdit:'Cancel edit', menuEdit:'Edit', menuDelete:'Delete', menuConfirmDelete:'Sure?',
+        menuAdded:'Menu item added', menuSaved:'Menu item saved', menuDeleted:'Menu item deleted', menuEmpty:'The menu is empty.',
+        menuCats:{ drinks:'Drinks', brunch:'Brunch', food:'Food', desserts:'Desserts' },
+        toastNewOrder: (num, name) => `New order ${num} — ${name}`,
+        srcKiosk:'Kiosk', srcQr:'QR',
+        dlvTo:(a,z)=>`Deliver to: ${a}${z?' '+z:''}`, dlvWaiting:'Waiting for a driver', dlvOut:(d,t)=>`Out for delivery${d?' with '+d:''}${t?' since '+t:''}`, dlvDone:'Delivered', dlvFee:f=>`Delivery fee $${f}`,
+        loyaltyLine: (amt, pts, l4) => `Rewards …${l4}: ${Number(amt) > 0 ? '−$' + amt + ' used' : 'no reward used'}, +${pts} pts`,
+        giftCardLine: (amt, l4) => `Gift card${l4 ? ' …' + l4 : ''}: −$${amt} paid`, collectLine: amt => `Collect $${amt} at the counter`,
+        payPaid: how => `✅ Paid · ${how}`, payDue: '💵 Not paid · collect at counter', payPos: '🧾 POS tab · pay at register', payGift: '🎁 Paid · gift card',
+        payCounter: how => `✅ Paid at counter · ${how}`, payCash: 'Cash', payCard: 'Card', payUndo: 'Undo', toastPaid: (n, how) => `${n} paid · ${how}`, toastUnpaid: n => `${n} marked not paid`,
+        toastPaidPos: (n, how, amt, tab) => `${n} paid · ${how}${amt ? ' $' + amt : ''} · POS sale #${tab}`, toastUnpaidPos: n => `${n} marked not paid · POS sale voided`,
+        toastNotInPos: 'not recorded in the POS', toastUndoOffline: 'Could not reach the server, so the POS sale was not undone. Try again.', toastGiftUnverified: 'The gift card part could not be confirmed, so the full amount was charged. Check with the guest.', payPosRef: n => `POS #${n}`, payNotInPos: 'not in POS',
+        cancelCollectedWarn: amt => `$${amt} was taken at the counter for this order. Give it back to the guest, or refund it at the register.`,
+        payHow: { 'stripe-card':'card', 'demo-card':'card (demo)', 'apple_pay':'Apple Pay', 'google_pay':'Google Pay', 'paypal':'PayPal' },
+        giftCancelWarn: 'A gift card paid part of this order. Cancelling here does not put that money back on the card: add it back in the POS (Gift cards → look up the card → Adjust).',
+        toastDemoAdded: num => `New order ${num} added`,
+        justNow:'Just now', minAgo:'1 min ago', minsAgo: m => `${m} min ago`,
+        etaDone:'Done', etaReady:'Ready!', etaOverdue:'Overdue', etaRemaining: m => `~${m} min`,
+        serviceRequestsTitle:'🔔 Service Requests', pendingTab:'Pending', resolvedTab:'Resolved',
+        noPendingRequests:'No pending requests', noResolvedRequests:'No resolved requests',
+        unspecifiedTable:'Unspecified table',
+        reasonLabels: { 'Need assistance':'Need assistance', 'Water refill':'Water refill', 'Ready to order':'Ready to order', 'Request the check':'Request the check' },
+        resolved:'✅ Resolved', dismiss:'✕ Dismiss', removeBtn:'✕ Remove',
+        toastResolved: table => `${table} request resolved`,
+        toastServiceCall: (table, reason) => `🔔 ${table} — ${reason}`,
+        addDemoOrder:'＋ Add demo order',
+        perPersonLabel:'Per Person', unassignedLabel:'Unassigned',
+        tablesTitle:'🪑 Tables', waitTimeLabel:'Estimated wait when full (minutes)',
+        saveBtn:'Save', waitTimeHint:'Shown to guests only when every table is marked occupied.',
+        tableCountLabel:'Number of tables', tableCountHint:'Changes the table list below and what guests see when ordering.',
+        specialsLabel:'\u2b50 Today\u2019s Specials', specialsHint:'Pick which dishes show the Special badge and appear under the Specials tab.',
+        specialsSaved:'Today\u2019s Specials updated', tableCountSaved:'Table count updated',
+        smsNotificationsLabel:'SMS Notifications', smsToggleHint:'Table-ready waitlist texts and order-ready pickup texts. Requires Twilio configured on the server.',
+        waitlistPanelTitle:'\ud83d\ude4b Waitlist', noWaitlistEntries:'No one is currently waiting.',
+        notifyAndSeatBtn:'Notify & Seat', partyOf: n => `Party of ${n}`,
+        toastNotified: name => `Texted ${name} \u2014 table ready`, toastSmsFailed:'Text failed to send \u2014 check Twilio setup',
+        toastWaitlistRemoved:'Removed from waitlist', toastOrderReadySms: name => `Texted ${name} \u2014 order ready`,
+        paymentOptionsLabel:'Payment Options', cardPaymentsLabel:'Online Payments (Stripe & PayPal)',
+        stripeToggleHint:'When off, guests see only Pay at the Counter.',
+        toggleOn:'ON', toggleOff:'OFF',
+        tableAvailable:'Available', tableOccupied:'Occupied',
+        waitTimeSaved:'Wait time updated', placedAtLabel:'Placed', readyByLabel:'Ready by',
+        sugarSummary: sugar => `Sugar: ${sugar}`, spiceSummary: spice => `Spice: ${spice}`, noSummary: names => `No ${names}`,
+        spiceNone:'No Spice', spiceMild:'Mild', spiceMedium:'Medium', spiceHot:'Hot',
+      },
+      es: {
+        kitchenBadge:'🍳 Pantalla de Cocina', live:'En vivo', menuLink:'← Menú',
+        statPlacedLabel:'Recibidos', statPrepLabel:'Preparando', statReadyLabel:'Listos', statDoneLabel:'Completados',
+        colPlaced:'Recibidos', colPrep:'Preparando', colReady:'Listos', colDone:'Completados',
+        colEmptyPrep:'No hay pedidos en preparación', colEmptyDone:'No hay pedidos completados',
+        colEmptyOther: status => `No hay pedidos ${status}`,
+        typeLabels: { 'dine-in':'🍽 Comer aquí', 'takeout':'🥡 Para llevar', 'delivery':'🛵 Entrega' },
+        startPreparing:'🔥 Empezar a preparar', backToPlaced:'← Recibido', markReady:'✅ Marcar listo',
+        backToPrep:'← Preparando', complete:'🎉 Completar', remove:'✕ Eliminar',
+        toastPrep:'🔥 Preparando', toastReady:'✅ Listo para recoger', toastDone:'🎉 Completado',
+        toastOrderRemoved:'Pedido eliminado',
+        cancelOrder:'Cancelar', cancelDlgTitle: n => `¿Cancelar el pedido ${n}?`, cancelReasonLabel:'Motivo', cancelNotePh:'Nota (opcional)', keepOrder:'Mantener pedido', confirmCancel:'Cancelar pedido',
+        cancelReasons:{ customer:'El cliente pidió cancelar', stock:'Producto agotado', mistake:'Error / duplicado', other:'Otro' },
+        cancelledBadge:'Cancelado', cancelledBy: r => `Cancelado — ${r}`, etaCancelled:'Cancelado', toastOrderCancelled: n => `Pedido ${n} cancelado`,
+        cancelPaidWarn:'Este pedido se pagó en línea. Cancelarlo aquí no lo reembolsa: reembólsalo en tu panel de Stripe o PayPal.',
+        cancelPosWarn:'Este ticket vino del POS. Cancelarlo aquí no cambia la cuenta del POS: anula también los productos allí.',
+        promoTitle:'📣 Promociones', promoIntro:'Mensajes cortos en una franja al pie del menú de los clientes. Si hay muchos, se desplazan.', promoNone:'Aún no hay promociones. Agrega una abajo.', promoAddTitle:'Agregar una promoción', promoEditTitle:'Editar promoción',
+        promoTitleEn:'Título (inglés)', promoTitleEs:'Título (español, opcional)', promoTextEn:'Texto (inglés, opcional)', promoTextEs:'Texto (español, opcional)', promoBadge:'Insignia (emoji, opcional)', promoImage:'Imagen (nombre de archivo o dirección https, opcional)',
+        promoStart:'Fecha de inicio (opcional)', promoEnd:'Fecha de fin (opcional)', promoActive:'Mostrar esta promoción', promoAddBtn:'Agregar promoción', promoSaveBtn:'Guardar cambios', promoCancel:'Cancelar', promoEdit:'Editar', promoDelete:'Eliminar', promoConfirm:'Toca otra vez para eliminar',
+        promoUp:'Subir', promoDown:'Bajar', promoSaved:'Promoción guardada', promoAdded:'Promoción agregada', promoDeleted:'Promoción eliminada', promoLoading:'Cargando…', promoNeedSync:'Para editar promociones, abre esta pantalla con el enlace de Live Sync del personal.', promoKioskOnly:'Se muestra solo en la pantalla del quiosco.',
+        promoStatus:{ live:'Activa', scheduled:'Programada', ended:'Terminada', hidden:'Oculta' },
+        menuTitle:'🍽 Menú', menuNeedSync:'Para editar el menú, abre esta pantalla con el enlace de Live Sync del personal (el que lleva la clave).', menuLoading:'Cargando menú…', menuOffline:'No se pudo conectar con el servidor.', menuNotEditable:'El servidor no tiene Live Sync configurado, así que el menú no se puede editar.',
+        menuAddTitle:'Agregar un producto', menuEditTitle:'Editar producto', menuNameEn:'Nombre (inglés)', menuNameEs:'Nombre (español, opcional)', menuCat:'Categoría', menuPrice:'Precio ($)', menuDescEn:'Descripción (inglés, opcional)', menuDescEs:'Descripción (español, opcional)',
+        resPanelTitle:'📅 Reservaciones', rsToday:'Hoy', rsFreeNow:'Libres ahora (para clientes sin reservación y la lista de espera)', rsFreeFor:'libre {m} min', rsFreeAll:'libre todo el día', rsNoneFree:'No hay mesas libres ahora.', rsNone:'No hay reservaciones este día.', rsSeat:'Sentar', rsDone:'Listo', rsNoShow:'No llegó', rsCancel:'Cancelar', rsCancelSure:'Toca otra vez para cancelar', rsRefund:'Reembolsar depósito', rsAddTitle:'Agregar reservación', rsName:'Nombre', rsPhone:'Teléfono (opcional)', rsParty:'Personas', rsTime:'Hora', rsTable:'Mesa', rsAuto:'Auto', rsNotes:'Notas', rsAdd:'Agregar', rsAddAnyway:'Agregar de todos modos', rsSettings:'Mesas y horario', rsSave:'Guardar ajustes', rsAddTable:'+ Mesa', rsTableName:'Nombre', rsSeats:'Asientos', rsOn:'Activa', rsClosed:'Cerrado', rsDuration:'Duración de la estancia (min)', rsSlot:'Horarios cada (min)', rsLast:'Última hora antes de cerrar (min)', rsLead:'Aviso mínimo (min)', rsAdvance:'Reservar hasta (días antes)', rsMaxParty:'Grupo máximo en línea', rsDep:'Depósito por persona (centavos, 0 = ninguno)', rsDepMin:'Depósito desde grupos de', rsCutoff:'Cancelación gratis hasta (horas antes)', rsClosedDates:'Fechas cerradas (2026-12-25, separadas por coma)', rsSaved:'Guardado.', rsDays:['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'], rsSt_booked:'Reservada', rsSt_pending:'Esperando depósito', rsSt_seated:'Sentados', rsSt_completed:'Lista', rsSt_cancelled:'Cancelada', rsSt_no_show:'No llegó', rsDepPaid:'Depósito pagado', rsDepRefunded:'Depósito reembolsado', rsDepPending:'Depósito pendiente', rsNeedSync:'Las reservaciones necesitan Live Sync con la clave del personal.', rsOffline:'No se pudo conectar con el servidor.', rsGuest:'cliente', rsStaff:'personal', rsNoTable:'Sin mesa', rsTexted:'mensajes activos',
+        stockOutLabel:'Agotado', stockLowLabel:'Por agotarse', menuSugar:'Ofrecer nivel de azúcar (bebidas)', menuSpice:'Ofrecer nivel de picante', menuAddBtn:'Agregar producto', menuSaveBtn:'Guardar cambios', menuCancelEdit:'Cancelar edición', menuEdit:'Editar', menuDelete:'Eliminar', menuConfirmDelete:'¿Seguro?',
+        menuAdded:'Producto agregado', menuSaved:'Producto guardado', menuDeleted:'Producto eliminado', menuEmpty:'El menú está vacío.',
+        menuCats:{ drinks:'Bebidas', brunch:'Brunch', food:'Comida', desserts:'Postres' },
+        toastNewOrder: (num, name) => `Nuevo pedido ${num} — ${name}`,
+        srcKiosk:'Kiosco', srcQr:'QR',
+        dlvTo:(a,z)=>`Entregar en: ${a}${z?' '+z:''}`, dlvWaiting:'Esperando repartidor', dlvOut:(d,t)=>`En camino${d?' con '+d:''}${t?' desde '+t:''}`, dlvDone:'Entregado', dlvFee:f=>`Costo de entrega $${f}`,
+        loyaltyLine: (amt, pts, l4) => `Recompensas …${l4}: ${Number(amt) > 0 ? '−$' + amt + ' usado' : 'sin recompensa'}, +${pts} pts`,
+        giftCardLine: (amt, l4) => `Tarjeta de regalo${l4 ? ' …' + l4 : ''}: −$${amt} pagado`, collectLine: amt => `Cobrar $${amt} en el mostrador`,
+        payPaid: how => `✅ Pagado · ${how}`, payDue: '💵 No pagado · cobrar en el mostrador', payPos: '🧾 Cuenta del POS · pagar en caja', payGift: '🎁 Pagado · tarjeta de regalo',
+        payCounter: how => `✅ Pagado en el mostrador · ${how}`, payCash: 'Efectivo', payCard: 'Tarjeta', payUndo: 'Deshacer', toastPaid: (n, how) => `${n} pagado · ${how}`, toastUnpaid: n => `${n} marcado como no pagado`,
+        toastPaidPos: (n, how, amt, tab) => `${n} pagado · ${how}${amt ? ' $' + amt : ''} · venta POS #${tab}`, toastUnpaidPos: n => `${n} marcado como no pagado · venta POS anulada`,
+        toastNotInPos: 'no registrado en el POS', toastUndoOffline: 'No se pudo conectar con el servidor; la venta del POS no se deshizo. Inténtalo de nuevo.', toastGiftUnverified: 'No se pudo confirmar la parte de la tarjeta de regalo; se cobró el total. Verifica con el cliente.', payPosRef: n => `POS #${n}`, payNotInPos: 'no está en el POS',
+        cancelCollectedWarn: amt => `Se cobraron $${amt} en el mostrador por este pedido. Devuélvelos al cliente o reembólsalos en la caja.`,
+        payHow: { 'stripe-card':'tarjeta', 'demo-card':'tarjeta (demo)', 'apple_pay':'Apple Pay', 'google_pay':'Google Pay', 'paypal':'PayPal' },
+        giftCancelWarn: 'Una tarjeta de regalo pagó parte de este pedido. Cancelar aquí no devuelve ese dinero a la tarjeta: devuélvelo en el POS (Tarjetas de regalo → buscar la tarjeta → Ajustar).',
+        toastDemoAdded: num => `Nuevo pedido ${num} añadido`,
+        justNow:'Justo ahora', minAgo:'hace 1 min', minsAgo: m => `hace ${m} min`,
+        etaDone:'Listo', etaReady:'¡Listo!', etaOverdue:'Retrasado', etaRemaining: m => `~${m} min`,
+        serviceRequestsTitle:'🔔 Solicitudes de Servicio', pendingTab:'Pendientes', resolvedTab:'Resueltas',
+        noPendingRequests:'No hay solicitudes pendientes', noResolvedRequests:'No hay solicitudes resueltas',
+        unspecifiedTable:'Mesa sin especificar',
+        reasonLabels: { 'Need assistance':'Necesito ayuda', 'Water refill':'Rellenar agua', 'Ready to order':'Listo para ordenar', 'Request the check':'Pedir la cuenta' },
+        resolved:'✅ Resuelto', dismiss:'✕ Descartar', removeBtn:'✕ Eliminar',
+        toastResolved: table => `Solicitud de ${table} resuelta`,
+        toastServiceCall: (table, reason) => `🔔 ${table} — ${reason}`,
+        addDemoOrder:'＋ Añadir pedido demo',
+        perPersonLabel:'Por Persona', unassignedLabel:'Sin asignar',
+        tablesTitle:'🪑 Mesas', waitTimeLabel:'Espera estimada cuando está lleno (minutos)',
+        saveBtn:'Guardar', waitTimeHint:'Se muestra a los clientes solo cuando todas las mesas están ocupadas.',
+        tableCountLabel:'Número de mesas', tableCountHint:'Cambia la lista de mesas y lo que ven los clientes al pedir.',
+        specialsLabel:'\u2b50 Especiales de Hoy', specialsHint:'Elige qué platos muestran la insignia de Especial y aparecen en la pestaña de Especiales.',
+        specialsSaved:'Especiales de hoy actualizados', tableCountSaved:'Número de mesas actualizado',
+        smsNotificationsLabel:'Notificaciones SMS', smsToggleHint:'Mensajes de lista de espera y de pedido listo. Requiere Twilio configurado en el servidor.',
+        waitlistPanelTitle:'\ud83d\ude4b Lista de Espera', noWaitlistEntries:'Nadie está esperando en este momento.',
+        notifyAndSeatBtn:'Avisar y Sentar', partyOf: n => `Grupo de ${n}`,
+        toastNotified: name => `Mensaje enviado a ${name} \u2014 mesa lista`, toastSmsFailed:'No se pudo enviar el mensaje \u2014 revisa la configuración de Twilio',
+        toastWaitlistRemoved:'Eliminado de la lista de espera', toastOrderReadySms: name => `Mensaje enviado a ${name} \u2014 pedido listo`,
+        paymentOptionsLabel:'Opciones de Pago', cardPaymentsLabel:'Pagos en Línea (Stripe y PayPal)',
+        stripeToggleHint:'Cuando está desactivado, los clientes solo ven Pagar en el mostrador.',
+        toggleOn:'ACTIVADO', toggleOff:'DESACTIVADO',
+        tableAvailable:'Disponible', tableOccupied:'Ocupada',
+        waitTimeSaved:'Tiempo de espera actualizado', placedAtLabel:'Recibido', readyByLabel:'Listo a las',
+        sugarSummary: sugar => `Azúcar: ${sugar}`, spiceSummary: spice => `Picante: ${spice}`, noSummary: names => `Sin ${names}`,
+        spiceNone:'Sin Picante', spiceMild:'Suave', spiceMedium:'Medio', spiceHot:'Picante',
+      },
+    };
+
+    // Kitchen orders always store canonical English item names (set by kiosk.html)
+    // so we translate them for display here without touching the stored data.
+    const ITEM_NAME_ES = {
+      'Taro Ice Cream':'Helado de Taro',
+      'Black Sesame Latte':'Latte de Sésamo Negro',
+      'Yuzu Cold Brew':'Café Frío de Yuzu',
+      'Smoked Salmon Bagel':'Bagel de Salmón Ahumado',
+      'Shakshuka Verde':'Shakshuka Verde',
+      'Burnt Basque Cheesecake':'Tarta de Queso Vasca',
+      'Matcha Hojicha Split':'Matcha y Hojicha',
+      'Miso Roasted Salmon':'Salmón Asado al Miso',
+      'Mochi Trio':'Trío de Mochi',
+      'Mexican Ice Cream':'Helado Mexicano',
+      'Rasta Pasta with Chicken':'Pasta Rasta con Pollo',
+      'Crispy Tacos':'Tacos Crujientes',
+      'Truffle Ricotta Toast':'Tostada de Ricotta con Trufa',
+    };
+    if (window.VENUE) window.VENUE.items.forEach(i => { if (i.name.es && i.name.es !== i.name.en) ITEM_NAME_ES[i.name.en] = i.name.es; });   // venue dishes in Spanish
+
+    const t = key => (I18N[currentLang][key] !== undefined ? I18N[currentLang][key] : I18N.en[key]);
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    const displayItemName = name => (currentLang === 'es' && ITEM_NAME_ES[name]) ? ITEM_NAME_ES[name] : name;
+    const displayReason   = reason => (t('reasonLabels')[reason]) || reason;
+
+    function applyLanguage() {
+      document.documentElement.lang = currentLang;
+      document.getElementById('langToggleCode').textContent = currentLang.toUpperCase();
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.dataset.i18n;
+        const val = t(key);
+        if (typeof val === 'string') el.textContent = val;
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { const v = t(el.dataset.i18nPlaceholder); if (typeof v === 'string') el.placeholder = v; });
+
+      render();
+      renderServicePanel();
+      if (typeof onLanguageChangedMenuAndCancel === 'function') onLanguageChangedMenuAndCancel();
+      if (typeof khApplyLang === 'function') khApplyLang();
+    }
+
+    document.getElementById('langToggle').addEventListener('click', () => {
+      currentLang = currentLang === 'en' ? 'es' : 'en';
+      localStorage.setItem('soreal_lang', currentLang);
+      applyLanguage();
+    });
+
+    /* ══════════════════════════════════════════
+       CLOCK
+    ══════════════════════════════════════════ */
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent =
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    /* ══════════════════════════════════════════
+       RENDER
+    ══════════════════════════════════════════ */
+    const STATUS_FLOW = ['placed','prep','ready','done'];
+    const COLS = { placed:'col-placed', prep:'col-prep', ready:'col-ready', done:'col-done' };
+    const CNT  = { placed:'cnt-placed', prep:'cnt-prep', ready:'cnt-ready', done:'cnt-done' };
+    const STAT = { placed:'statPlaced', prep:'statPrep', ready:'statReady', done:'statDone' };
+
+    function elapsedStr(placedAt) {
+      const mins = Math.floor((Date.now() - placedAt) / 60000);
+      if (mins < 1) return t('justNow');
+      if (mins === 1) return t('minAgo');
+      return t('minsAgo')(mins);
+    }
+
+    function formatClockTime(ts) {
+      return new Date(ts).toLocaleTimeString(currentLang === 'es' ? 'es-ES' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function elapsedClass(placedAt, status) {
+      if (status === 'done' || status === 'cancelled') return '';
+      const mins = Math.floor((Date.now() - placedAt) / 60000);
+      if (mins >= 20) return 'alert';
+      if (mins >= 12) return 'warn';
+      return '';
+    }
+
+    function etaText(order) {
+      if (order.status === 'cancelled') return t('etaCancelled');
+      if (order.status === 'done') return t('etaDone');
+      if (order.status === 'ready') return t('etaReady');
+      const eta = order.orderType === 'delivery' ? 35 : 15;
+      const elapsed = Math.floor((Date.now() - order.placedAt) / 60000);
+      const remaining = Math.max(0, eta - elapsed);
+      return remaining === 0 ? t('etaOverdue') : t('etaRemaining')(remaining);
+    }
+
+    function spiceLabel(key) {
+      return { none: t('spiceNone'), mild: t('spiceMild'), medium: t('spiceMedium'), hot: t('spiceHot') }[key] || key;
+    }
+
+    const VENUE_NAME = (window.VENUE && window.VENUE.brand.name) || 'Ideal Café & Creamery';
+    if (window.VenueKit) { window.VenueKit.applyBrand('en', true); document.title = (window.VENUE ? window.VENUE.brand.short : 'Ideal') + ' — Kitchen View'; }
+    function itemCustomizationSummary(it) {
+      const bits = [...(Array.isArray(it.mods) ? it.mods : [])];      // menu choices (sauce, flavour, add-ons…)
+      if (it.sugar) bits.push(t('sugarSummary')(it.sugar));
+      if (it.spice) bits.push(t('spiceSummary')(spiceLabel(it.spice)));
+      if (it.removedIngredients && it.removedIngredients.length) bits.push(t('noSummary')(it.removedIngredients.join(', ')));
+      return bits.join(' · ');
+    }
+
+    function buildCard(order) {
+      const typeBadgeClass = { 'dine-in':'badge-dine-in', 'takeout':'badge-takeout', 'delivery':'badge-delivery' }[order.orderType] || 'badge-dine-in';
+      const typeLabel      = esc(t('typeLabels')[order.orderType] || order.orderType);
+      const srcLabel       = order.source === 'kiosk' ? ' · 🖥 ' + t('srcKiosk') : order.source === 'qr' ? ' · 📱 ' + t('srcQr') : '';
+
+      const itemsHtml = order.items.map((it, idx) => {
+        const summary = itemCustomizationSummary(it);
+        return `
+        <div class="card-item-row">
+          <div class="item-qty-badge">${esc(it.qty)}</div>
+          <div class="item-name-text">${esc(displayItemName(it.name))}${summary ? `<div class="item-customization">${esc(summary)}</div>` : ''}</div>
+          <div class="item-check ${order.checkedItems && order.checkedItems[idx] ? 'checked' : ''}"
+               data-order="${esc(order.id)}" data-idx="${idx}"></div>
+        </div>`;
+      }).join('');
+
+      const eClass = elapsedClass(order.placedAt, order.status);
+      const eStr   = elapsedStr(order.placedAt);
+      const eta    = etaText(order);
+      const notes  = order.notes || '';
+
+      const giftAmt = Number(order.giftCard) > 0 ? Number(order.giftCard).toFixed(2) : '';
+      const giftLine = giftAmt
+        ? `<div class="card-notes has-notes">🎁 ${esc(t('giftCardLine')(giftAmt, order.giftCardLast4 || ''))}${order.payment === 'pay-at-counter' && !order.collected && Number(order.dueAtCounter) > 0 ? ' · <strong>' + esc(t('collectLine')(Number(order.dueAtCounter).toFixed(2))) + '</strong>' : ''}</div>` : '';
+
+      // Payment status + amount on every ticket (orders already carry payment, paid and total)
+      const tot = Number(order.total) > 0 ? '$' + Number(order.total).toFixed(2) : '';
+      const due = order.payment === 'pay-at-counter' && Number(order.dueAtCounter) > 0 ? '$' + Number(order.dueAtCounter).toFixed(2) : tot;
+      // Unpaid tickets get Cash / Card buttons; once collected the line turns green with Undo.
+      const closed = order.status === 'cancelled';
+      const payBtns = closed ? '' : `<button class="action-btn pay-btn" data-action="paid-cash" data-id="${esc(order.id)}">${esc(t('payCash'))}</button><button class="action-btn pay-btn" data-action="paid-card" data-id="${esc(order.id)}">${esc(t('payCard'))}</button>`;
+      const undoBtn = closed ? '' : `<button class="action-btn pay-btn pay-undo" data-action="unpay" data-id="${esc(order.id)}">${esc(t('payUndo'))}</button>`;
+      const counterHow = order.collected ? t(order.collected.method === 'card' ? 'payCard' : 'payCash') : '';
+      const payLine = !order.payment ? ''
+        : order.payment === 'pos' ? `<div class="card-pay due"><span>${esc(t('payPos'))}</span><span class="pay-amt">${esc(tot)}</span></div>`
+        : order.collected ? `<div class="card-pay paid"><span>${esc(t('payCounter')(counterHow))} · <small>${esc(order.collected.tabId ? t('payPosRef')(order.collected.tabId) : t('payNotInPos'))}</small></span><span class="pay-right"><span class="pay-amt">${esc(order.collected.amount ? '$' + (Number(order.collected.amount) + Number(order.collected.tip || 0)).toFixed(2) : due)}</span>${undoBtn}</span></div>`
+        : order.payment === 'pay-at-counter' ? `<div class="card-pay due"><span>${esc(t('payDue'))}</span><span class="pay-right"><span class="pay-amt">${esc(due)}</span>${payBtns}</span></div>`
+        : order.payment === 'gift-card' ? `<div class="card-pay paid"><span>${esc(t('payGift'))}</span><span class="pay-amt">${esc(tot)}</span></div>`
+        : order.paid ? `<div class="card-pay paid"><span>${esc(t('payPaid')((t('payHow') || {})[order.payment] || order.payment))}</span><span class="pay-amt">${esc(tot)}</span></div>`
+        : `<div class="card-pay due"><span>${esc(t('payDue'))}</span><span class="pay-right"><span class="pay-amt">${esc(tot)}</span>${payBtns}</span></div>`;
+
+      const loyLine = order.loyaltyLast4
+        ? `<div class="card-notes has-notes">⭐ ${esc(t('loyaltyLine')(Number(order.loyaltyReward || 0).toFixed(2), Number(order.loyaltyEarned) || 0, order.loyaltyLast4))}</div>` : '';
+
+      const outTime = order.outAt ? new Date(order.outAt).toLocaleTimeString(currentLang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+      const dlvLine = order.orderType === 'delivery'
+        ? `<div class="card-notes has-notes">🛵 <strong>${esc(t('dlvTo')(order.deliveryAddress || '—', order.deliveryZip || ''))}</strong><br>${order.dlv === 'delivered' ? esc(t('dlvDone')) : order.dlv === 'out' ? esc(t('dlvOut')(order.driver || '', outTime)) : order.status === 'ready' ? esc(t('dlvWaiting')) : ''}${Number(order.deliveryFee) > 0 ? ' · ' + esc(t('dlvFee')(Number(order.deliveryFee).toFixed(2))) : ''}</div>` : '';
+
+      const peopleHtml = (order.personOrders && order.personOrders.length)
+        ? `<div class="card-people">
+            <div class="card-people-label">${t('perPersonLabel')}</div>
+            ${order.personOrders.map(p => `
+              <div class="card-person-row ${p.name === null ? 'unassigned' : ''}">
+                <div class="card-person-name">${p.name === null ? esc(t('unassignedLabel')) : esc(p.name)}</div>
+                <div class="card-person-items">${p.items.map(i => `${esc(i.qty)}× ${esc(displayItemName(i.name))}`).join(', ')}</div>
+              </div>`).join('')}
+          </div>`
+        : '';
+
+      // Action buttons based on current status
+      let actionsHtml = '';
+      const si = STATUS_FLOW.indexOf(order.status);
+      if (order.status === 'placed') {
+        actionsHtml = `
+          <button class="action-btn btn-prep"  data-action="advance" data-id="${esc(order.id)}">${t('startPreparing')}</button>`;
+      } else if (order.status === 'prep') {
+        actionsHtml = `
+          <button class="action-btn btn-back-status" data-action="back" data-id="${esc(order.id)}">${t('backToPlaced')}</button>
+          <button class="action-btn btn-ready" data-action="advance" data-id="${esc(order.id)}">${t('markReady')}</button>`;
+      } else if (order.status === 'ready') {
+        actionsHtml = `
+          <button class="action-btn btn-back-status" data-action="back" data-id="${esc(order.id)}">${t('backToPrep')}</button>
+          <button class="action-btn btn-remove" data-action="advance" data-id="${esc(order.id)}">${t('complete')}</button>`;
+      } else if (order.status === 'done' || order.status === 'cancelled') {
+        actionsHtml = `
+          <button class="action-btn btn-remove" data-action="remove" data-id="${esc(order.id)}">${t('remove')}</button>`;
+      }
+      if (['placed', 'prep', 'ready'].includes(order.status)) {
+        actionsHtml += `<button class="action-btn btn-cancel" data-action="cancel" data-id="${esc(order.id)}">${t('cancelOrder')}</button>`;
+      }
+      const cancelHtml = order.status === 'cancelled'
+        ? `<div class="cancel-banner">${esc(t('cancelledBy')((t('cancelReasons')[order.cancelReason] || order.cancelReason || '') + (order.cancelNote ? ': ' + order.cancelNote : '')))}</div>` : '';
+
+      return `
+        <div class="order-card status-${order.status}" id="card-${esc(order.id)}">
+          <div class="card-head">
+            <div class="card-order-num">${esc(order.orderNum)}</div>
+            <div class="card-type-badge ${typeBadgeClass}">${typeLabel}${esc(srcLabel)}</div>
+          </div>
+          <div class="card-customer">
+            <strong>${esc(order.customerName)}</strong>${order.table ? ' · ' + esc(order.table) : ''}
+            ${order.phone ? '<br>' + esc(order.phone) : ''}
+          </div>
+          ${cancelHtml}
+          <div class="card-items">${itemsHtml}</div>
+          ${peopleHtml}
+          ${notes ? `<div class="card-notes has-notes">📝 ${esc(notes)}</div>` : ''}
+          ${payLine}${dlvLine}${giftLine}${loyLine}
+          <div class="card-clock-row">
+            <span>${t('placedAtLabel')} ${formatClockTime(order.placedAt)}</span>
+            ${order.readyByEstimate && order.status !== 'done' && order.status !== 'cancelled' ? `<span>${t('readyByLabel')} ${formatClockTime(order.readyByEstimate)}</span>` : ''}
+          </div>
+          <div class="card-timing">
+            <div class="elapsed ${eClass}"><span class="elapsed-num">${eStr}</span></div>
+            <div class="eta-badge">${eta}</div>
+          </div>
+          <div class="card-actions">${actionsHtml}</div>
+        </div>`;
+    }
+
+    function render() {
+      const cols = { placed:[], prep:[], ready:[], done:[] };
+      orders.forEach(o => { const col = o.status === 'cancelled' ? 'done' : o.status; if (cols[col]) cols[col].push(o); });   // cancelled orders sit in the last column, marked in red
+
+      Object.entries(cols).forEach(([status, list]) => {
+        const colEl = document.getElementById(COLS[status]);
+        const cntEl = document.getElementById(CNT[status]);
+        const statEl= document.getElementById(STAT[status]);
+        cntEl.textContent  = list.length;
+        statEl.textContent = list.length;
+        if (!list.length) {
+          const statusLabel = { placed:t('colPlaced'), ready:t('colReady') }[status] || status;
+          const emptyText = status === 'prep' ? t('colEmptyPrep') : status === 'done' ? t('colEmptyDone') : t('colEmptyOther')(statusLabel.toLowerCase());
+          colEl.innerHTML = `<div class="col-empty"><div class="col-empty-icon">
+            ${{ placed:'🕐', prep:'🍳', ready:'🔔', done:'✅' }[status]}
+          </div>${emptyText}</div>`;
+          return;
+        }
+        colEl.innerHTML = list
+          .sort((a,b) => a.placedAt - b.placedAt)
+          .map(buildCard).join('');
+      });
+    }
+
+    /* ══════════════════════════════════════════
+       EVENT DELEGATION
+    ══════════════════════════════════════════ */
+    document.querySelector('.board').addEventListener('click', e => {
+      // Item check/uncheck
+      const check = e.target.closest('.item-check');
+      if (check) {
+        const oid = check.dataset.order;
+        const idx = Number(check.dataset.idx);
+        const order = orders.find(o => o.id === oid);
+        if (order) {
+          if (!order.checkedItems) order.checkedItems = {};
+          order.checkedItems[idx] = !order.checkedItems[idx];
+          saveOrders(orders);
+          render();
+        }
+        return;
+      }
+
+      // Action buttons
+      const btn = e.target.closest('.action-btn');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const oid    = btn.dataset.id;
+      const order  = orders.find(o => o.id === oid);
+      if (!order) return;
+
+      if (action === 'cancel') { openCancelDialog(order); return; }
+
+      // Money taken at the counter for a pay-at-counter (or unpaid) ticket → a POS sale (see collectAtCounter)
+      if (action === 'paid-cash' || action === 'paid-card') { collectAtCounter(order, action === 'paid-card' ? 'card' : 'cash', btn); return; }
+      if (action === 'unpay') { undoCollect(order, btn); return; }
+
+      if (action === 'remove') {
+        orders = orders.filter(o => o.id !== oid);
+        saveOrders(orders);
+        showToast(t('toastOrderRemoved'), '#F87171');
+        render();
+        return;
+      }
+
+      const si = STATUS_FLOW.indexOf(order.status);
+      if (action === 'advance' && si < STATUS_FLOW.length - 1) {
+        order.status = STATUS_FLOW[si + 1];
+        const labels = { prep:t('toastPrep'), ready:t('toastReady'), done:t('toastDone') };
+        showToast(`${order.orderNum} → ${labels[order.status] || order.status}`,
+          { prep: '#F59E0B', ready: '#3CB371', done: '#8A7F75' }[order.status]);
+        // play audio cue on ready
+        if (order.status === 'ready') {
+          playReadyBeep();
+          if (loadSmsEnabled() && order.smsOptIn && order.phone) {
+            sendSms(order.phone, `Your order ${order.orderNum} at ${VENUE_NAME} is ready for pickup!`)
+              .then(sent => showToast(sent ? t('toastOrderReadySms')(order.customerName || order.orderNum) : t('toastSmsFailed'), sent ? '#3CB371' : '#F87171'));
+          }
+        }
+      }
+      if (action === 'back' && si > 0) {
+        order.status = STATUS_FLOW[si - 1];
+      }
+      saveOrders(orders);
+      render();
+    });
+
+    /* ══════════════════════════════════════════
+       SERVICE REQUESTS
+    ══════════════════════════════════════════ */
+    const serviceBellBtn      = document.getElementById('serviceBellBtn');
+    const serviceBellCount    = document.getElementById('serviceBellCount');
+    const servicePanel        = document.getElementById('servicePanel');
+    const servicePanelBackdrop= document.getElementById('servicePanelBackdrop');
+    const servicePanelClose   = document.getElementById('servicePanelClose');
+    const servicePanelList    = document.getElementById('servicePanelList');
+    const tabPending           = document.getElementById('tabPending');
+    const tabResolved          = document.getElementById('tabResolved');
+    let serviceFilter = 'pending';
+
+    const REASON_ICONS = {
+      'Need assistance':     '🙋',
+      'Water refill':        '💧',
+      'Ready to order':      '📝',
+      'Request the check':   '🧾',
+    };
+
+    function serviceElapsedStr(createdAt) {
+      const mins = Math.floor((Date.now() - createdAt) / 60000);
+      if (mins < 1) return t('justNow');
+      if (mins === 1) return t('minAgo');
+      return t('minsAgo')(mins);
+    }
+
+    function pendingServiceCalls() {
+      return serviceCalls.filter(c => c.status !== 'resolved');
+    }
+
+    function updateServiceBell() {
+      const pending = pendingServiceCalls().length;
+      serviceBellBtn.classList.toggle('has-pending', pending > 0);
+      serviceBellCount.textContent = pending;
+      serviceBellCount.classList.toggle('visible', pending > 0);
+    }
+
+    function buildServiceCard(call) {
+      const resolved = call.status === 'resolved';
+      const icon = REASON_ICONS[call.reason] || '🔔';
+      const actions = resolved
+        ? `<button class="service-clear-btn" data-action="clear" data-id="${esc(call.id)}">${t('removeBtn')}</button>`
+        : `<button class="service-resolve-btn" data-action="resolve" data-id="${esc(call.id)}">${t('resolved')}</button>
+           <button class="service-clear-btn" data-action="clear" data-id="${esc(call.id)}">${t('dismiss')}</button>`;
+      return `
+        <div class="service-card ${resolved ? 'resolved' : ''}" id="svc-${esc(call.id)}">
+          <div class="service-card-top">
+            <div class="service-card-table">${esc(call.table) || t('unspecifiedTable')}</div>
+            <div class="service-card-time">${serviceElapsedStr(call.createdAt)}</div>
+          </div>
+          <div class="service-card-reason">${icon} ${esc(displayReason(call.reason))}</div>
+          <div class="service-card-actions">${actions}</div>
+        </div>`;
+    }
+
+    function renderServicePanel() {
+      const list = serviceFilter === 'pending' ? pendingServiceCalls() : serviceCalls.filter(c => c.status === 'resolved');
+      if (!list.length) {
+        servicePanelList.innerHTML = `<div class="service-empty">
+          <div class="service-empty-icon">${serviceFilter === 'pending' ? '🔔' : '✅'}</div>
+          ${serviceFilter === 'pending' ? t('noPendingRequests') : t('noResolvedRequests')}</div>`;
+      } else {
+        servicePanelList.innerHTML = list
+          .sort((a,b) => b.createdAt - a.createdAt)
+          .map(buildServiceCard).join('');
+      }
+      updateServiceBell();
+    }
+
+    function openServicePanel() {
+      servicePanel.classList.add('open');
+      servicePanelBackdrop.classList.add('open');
+      renderServicePanel();
+    }
+    function closeServicePanel() {
+      servicePanel.classList.remove('open');
+      servicePanelBackdrop.classList.remove('open');
+    }
+
+    serviceBellBtn.addEventListener('click', openServicePanel);
+    servicePanelClose.addEventListener('click', closeServicePanel);
+    servicePanelBackdrop.addEventListener('click', closeServicePanel);
+
+    [tabPending, tabResolved].forEach(tab => {
+      tab.addEventListener('click', () => {
+        [tabPending, tabResolved].forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        serviceFilter = tab.dataset.filter;
+        renderServicePanel();
+      });
+    });
+
+    servicePanelList.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      const call = serviceCalls.find(c => c.id === id);
+      if (!call) return;
+
+      if (action === 'resolve') {
+        call.status = 'resolved';
+        call.resolvedAt = Date.now();
+        showToast(t('toastResolved')(call.table || t('unspecifiedTable')), '#3CB371');
+      } else if (action === 'clear') {
+        serviceCalls = serviceCalls.filter(c => c.id !== id);
+      }
+      saveServiceCalls(serviceCalls);
+      renderServicePanel();
+    });
+
+    /* ══════════════════════════════════════════
+       TABLES MANAGEMENT
+       ─────────────────────────────────────────
+       Table count, table status, and the "full" wait time are
+       written here and read by kiosk.html via the same
+       localStorage keys, so changes show up on the guest side
+       within a few seconds.
+    ══════════════════════════════════════════ */
+    const TABLE_STATUS_KEY = 'soreal_table_status';
+    const TABLE_COUNT_KEY  = 'soreal_table_count';
+    const WAIT_TIME_KEY    = 'soreal_wait_time';
+
+    const tablesBtn            = document.getElementById('tablesBtn');
+    const tablesPanel          = document.getElementById('tablesPanel');
+    const tablesPanelBackdrop  = document.getElementById('tablesPanelBackdrop');
+    const tablesPanelClose     = document.getElementById('tablesPanelClose');
+    const tablesPanelList      = document.getElementById('tablesPanelList');
+    const tableCountInput      = document.getElementById('tableCountInput');
+    const tableCountSaveBtn    = document.getElementById('tableCountSaveBtn');
+    const waitTimeInput        = document.getElementById('waitTimeInput');
+    const waitTimeSaveBtn      = document.getElementById('waitTimeSaveBtn');
+
+    function loadTableCount() {
+      const n = parseInt(localStorage.getItem(TABLE_COUNT_KEY), 10);
+      return Number.isFinite(n) && n > 0 ? n : 10; // same default kiosk.html falls back to
+    }
+    function saveTableCount(n) {
+      localStorage.setItem(TABLE_COUNT_KEY, String(n));
+      // Drop status entries for tables that no longer exist, so a table
+      // that gets removed doesn't linger as "occupied" forever.
+      const validNames = new Set(getAllTables());
+      const status = loadTableStatus();
+      let changed = false;
+      Object.keys(status).forEach(name => {
+        if (!validNames.has(name)) { delete status[name]; changed = true; }
+      });
+      if (changed) saveTableStatus(status);
+    }
+    function getAllTables() {
+      return Array.from({ length: loadTableCount() }, (_, i) => `Table ${i + 1}`);
+    }
+
+    function loadTableStatus() {
+      try { return JSON.parse(localStorage.getItem(TABLE_STATUS_KEY) || '{}'); }
+      catch (e) { return {}; }
+    }
+    function saveTableStatus(status) {
+      try { localStorage.setItem(TABLE_STATUS_KEY, JSON.stringify(status)); }
+      catch (e) { console.warn('localStorage not available', e); }
+    }
+    function loadWaitTime() {
+      try {
+        const raw = localStorage.getItem(WAIT_TIME_KEY);
+        const n = raw ? parseInt(raw, 10) : NaN;
+        return Number.isFinite(n) && n > 0 ? n : null;
+      } catch (e) { return null; }
+    }
+    function saveWaitTime(minutes) {
+      try {
+        if (minutes) localStorage.setItem(WAIT_TIME_KEY, String(minutes));
+        else localStorage.removeItem(WAIT_TIME_KEY);
+      } catch (e) { console.warn('localStorage not available', e); }
+    }
+
+    function updateTablesBtnState() {
+      const status = loadTableStatus();
+      const allTables = getAllTables();
+      const allFull = allTables.every(name => status[name] === 'occupied');
+      tablesBtn.classList.toggle('has-full', allFull);
+    }
+
+    function renderTablesPanel() {
+      const status = loadTableStatus();
+      tablesPanelList.innerHTML = getAllTables().map(name => {
+        const occupied = status[name] === 'occupied';
+        return `
+          <div class="table-row">
+            <div class="table-row-name">${name}</div>
+            <button class="table-toggle-btn ${occupied ? 'occupied' : 'available'}" data-table="${name}">
+              ${occupied ? t('tableOccupied') : t('tableAvailable')}
+            </button>
+          </div>`;
+      }).join('');
+      tableCountInput.value = loadTableCount();
+      waitTimeInput.value = loadWaitTime() || '';
+      updateTablesBtnState();
+      renderStripeToggle();
+      renderSmsToggle();
+      renderSpecialsPanel();
+    }
+
+    function openTablesPanel() {
+      tablesPanel.classList.add('open');
+      tablesPanelBackdrop.classList.add('open');
+      renderTablesPanel();
+    }
+    function closeTablesPanel() {
+      tablesPanel.classList.remove('open');
+      tablesPanelBackdrop.classList.remove('open');
+    }
+
+    tablesBtn.addEventListener('click', openTablesPanel);
+    tablesPanelClose.addEventListener('click', closeTablesPanel);
+    tablesPanelBackdrop.addEventListener('click', closeTablesPanel);
+
+    tablesPanelList.addEventListener('click', e => {
+      const btn = e.target.closest('.table-toggle-btn');
+      if (!btn) return;
+      const name = btn.dataset.table;
+      const status = loadTableStatus();
+      status[name] = status[name] === 'occupied' ? 'available' : 'occupied';
+      saveTableStatus(status);
+      renderTablesPanel();
+    });
+
+    tableCountSaveBtn.addEventListener('click', () => {
+      const n = parseInt(tableCountInput.value, 10);
+      if (!Number.isFinite(n) || n < 1) { tableCountInput.value = loadTableCount(); return; }
+      saveTableCount(Math.min(n, 60));
+      showToast(t('tableCountSaved'), '#C9922A');
+      renderTablesPanel();
+    });
+
+    waitTimeSaveBtn.addEventListener('click', () => {
+      const minutes = parseInt(waitTimeInput.value, 10);
+      saveWaitTime(Number.isFinite(minutes) && minutes > 0 ? minutes : null);
+      showToast(t('waitTimeSaved'), '#C9922A');
+    });
+
+    /* ── Stripe (card payment) toggle — read by kiosk.html live ── */
+    const STRIPE_ENABLED_KEY = 'soreal_stripe_enabled';
+    const stripeToggleBtn = document.getElementById('stripeToggleBtn');
+
+    function loadStripeEnabled() {
+      // Mirrors kiosk.html's isStripeEnabled(): unset means "off" by
+      // default, matching that page's own fallback.
+      return localStorage.getItem(STRIPE_ENABLED_KEY) === 'true';
+    }
+    function saveStripeEnabled(enabled) {
+      localStorage.setItem(STRIPE_ENABLED_KEY, enabled ? 'true' : 'false');
+    }
+    function renderStripeToggle() {
+      const enabled = loadStripeEnabled();
+      stripeToggleBtn.textContent = enabled ? t('toggleOn') : t('toggleOff');
+      stripeToggleBtn.className = 'table-toggle-btn ' + (enabled ? 'available' : 'occupied');
+    }
+    stripeToggleBtn.addEventListener('click', () => {
+      saveStripeEnabled(!loadStripeEnabled());
+      renderStripeToggle();
+    });
+
+    /* ── SMS notifications toggle + send helper ──
+       Off by default, same pattern as Stripe. Real sending happens via
+       server.js's /send-sms endpoint (Twilio) — this page never talks
+       to Twilio directly. */
+    const SERVER = 'http://localhost:3001'; // your server.js URL, matches kiosk.html
+    const SMS_ENABLED_KEY = 'soreal_sms_enabled';
+    const smsToggleBtn = document.getElementById('smsToggleBtn');
+
+    function loadSmsEnabled() {
+      return localStorage.getItem(SMS_ENABLED_KEY) === 'true';
+    }
+    function saveSmsEnabled(enabled) {
+      localStorage.setItem(SMS_ENABLED_KEY, enabled ? 'true' : 'false');
+    }
+    function renderSmsToggle() {
+      const enabled = loadSmsEnabled();
+      smsToggleBtn.textContent = enabled ? t('toggleOn') : t('toggleOff');
+      smsToggleBtn.className = 'table-toggle-btn ' + (enabled ? 'available' : 'occupied');
+    }
+    smsToggleBtn.addEventListener('click', () => {
+      saveSmsEnabled(!loadSmsEnabled());
+      renderSmsToggle();
+    });
+
+    async function sendSms(to, message) {
+      try {
+        const res = await fetch(`${SERVER}/send-sms`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to, message }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'SMS failed');
+        return true;
+      } catch (err) {
+        console.warn('[SMS] send failed:', err.message);
+        return false;
+      }
+    }
+
+    /* ── Waitlist management — read/write the same keys kiosk.html uses ── */
+    const waitlistPanelBtn      = document.getElementById('waitlistPanelBtn');
+    const waitlistPanelBtnCount = document.getElementById('waitlistPanelBtnCount');
+    const waitlistPanel         = document.getElementById('waitlistPanel');
+    const waitlistPanelBackdrop = document.getElementById('waitlistPanelBackdrop');
+    const waitlistPanelClose    = document.getElementById('waitlistPanelClose');
+    const waitlistPanelBody     = document.getElementById('waitlistPanelBody');
+
+    function loadKitchenWaitlist() {
+      try { return JSON.parse(localStorage.getItem('soreal_waitlist') || '[]'); }
+      catch (e) { return []; }
+    }
+    function saveKitchenWaitlist(list) {
+      try { localStorage.setItem('soreal_waitlist', JSON.stringify(list)); }
+      catch (e) { console.warn('localStorage not available', e); }
+    }
+    function waitingEntries() {
+      return loadKitchenWaitlist().filter(e => e.status === 'waiting').sort((a, b) => a.joinedAt - b.joinedAt);
+    }
+
+    function updateWaitlistBadge() {
+      const count = waitingEntries().length;
+      waitlistPanelBtnCount.textContent = count;
+      waitlistPanelBtn.classList.toggle('has-pending', count > 0);
+    }
+
+    function buildWaitlistCard(entry) {
+      const partyLabel = entry.partySize ? ` · ${esc(t('partyOf')(esc(entry.partySize)))}` : '';
+      return `
+        <div class="service-card" id="wl-${esc(entry.id)}">
+          <div class="service-card-top">
+            <div class="service-card-table">${esc(entry.name)}${partyLabel}</div>
+            <div class="service-card-time">${serviceElapsedStr(entry.joinedAt)}</div>
+          </div>
+          <div class="service-card-reason">📞 ${esc(entry.phone)}</div>
+          <div class="service-card-actions">
+            <button class="service-resolve-btn" data-action="notify" data-id="${esc(entry.id)}">${t('notifyAndSeatBtn')}</button>
+            <button class="service-clear-btn" data-action="remove" data-id="${esc(entry.id)}">${t('removeBtn')}</button>
+          </div>
+        </div>`;
+    }
+
+    function renderWaitlistPanel() {
+      const list = waitingEntries();
+      waitlistPanelBody.innerHTML = list.length
+        ? list.map(buildWaitlistCard).join('')
+        : `<div class="service-empty"><div class="service-empty-icon">🙋</div>${t('noWaitlistEntries')}</div>`;
+      updateWaitlistBadge();
+    }
+
+    function openWaitlistPanel() {
+      waitlistPanel.classList.add('open');
+      waitlistPanelBackdrop.classList.add('open');
+      renderWaitlistPanel();
+    }
+    function closeWaitlistPanel() {
+      waitlistPanel.classList.remove('open');
+      waitlistPanelBackdrop.classList.remove('open');
+    }
+
+    waitlistPanelBtn.addEventListener('click', openWaitlistPanel);
+    waitlistPanelClose.addEventListener('click', closeWaitlistPanel);
+    waitlistPanelBackdrop.addEventListener('click', closeWaitlistPanel);
+
+    waitlistPanelBody.addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      const list = loadKitchenWaitlist();
+      const entry = list.find(en => en.id === id);
+      if (!entry) return;
+
+      if (action === 'remove') {
+        entry.status = 'cancelled';
+        saveKitchenWaitlist(list);
+        showToast(t('toastWaitlistRemoved'), '#F87171');
+        renderWaitlistPanel();
+        return;
+      }
+
+      if (action === 'notify') {
+        entry.status = 'notified';
+        saveKitchenWaitlist(list);
+        renderWaitlistPanel(); // reflect immediately; don't block UI on the network call
+        if (loadSmsEnabled()) {
+          const sent = await sendSms(entry.phone, `Your table at ${VENUE_NAME} is ready! Please head to the host stand.`);
+          showToast(sent ? t('toastNotified')(entry.name) : t('toastSmsFailed'), sent ? '#3CB371' : '#F87171');
+        }
+      }
+    });
+
+    renderSmsToggle();
+    updateWaitlistBadge();
+    setInterval(updateWaitlistBadge, 5000);
+
+    /* ── Today's Specials — read by kiosk.html live ──
+       This is a minimal, staff-facing copy of the menu (id + English
+       name only) just for this picker. Keep it in sync with MENU_ITEMS
+       in kiosk.html whenever dishes are added, removed, or renamed. */
+    const SPECIALS_KEY = 'soreal_todays_specials';
+    const MENU_ITEMS_MINI = [
+      { id: 9,  name: 'Mexican Ice Cream' },
+      { id: 10, name: 'Rasta Pasta with Chicken' },
+      { id: 1,  name: 'Black Sesame Latte' },
+      { id: 2,  name: 'Yuzu Cold Brew' },
+      { id: 3,  name: 'Crispy Tacos' },
+      { id: 4,  name: 'Shakshuka Verde' },
+      { id: 5,  name: 'Truffle Ricotta Toast' },
+      { id: 6,  name: 'Burnt Basque Cheesecake' },
+      { id: 7,  name: 'Miso Roasted Salmon' },
+      { id: 8,  name: 'Matcha Hojicha Split' },
+    ];
+    const DEFAULT_SPECIALS = (window.VENUE && window.VENUE.specials) || [2, 6];
+    if (window.VENUE && window.VENUE.id !== 'ideal') { MENU_ITEMS_MINI.length = 0; window.VENUE.items.forEach(i => MENU_ITEMS_MINI.push({ id: i.id, name: i.name.en })); }
+    const specialsPanelList = document.getElementById('specialsPanelList');
+    const specialsSaveBtn   = document.getElementById('specialsSaveBtn');
+
+    function loadSpecials() {
+      try {
+        const raw = localStorage.getItem(SPECIALS_KEY);
+        if (raw === null) return DEFAULT_SPECIALS;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : DEFAULT_SPECIALS;
+      } catch (e) { return DEFAULT_SPECIALS; }
+    }
+    function saveSpecials(ids) {
+      localStorage.setItem(SPECIALS_KEY, JSON.stringify(ids));
+    }
+
+    function renderSpecialsPanel() {
+      const current = loadSpecials();
+      specialsPanelList.innerHTML = MENU_ITEMS_MINI.map(item => `
+        <div class="special-row">
+          <input type="checkbox" id="special-${item.id}" data-id="${item.id}" ${current.includes(item.id) ? 'checked' : ''} />
+          <label for="special-${item.id}">${esc(item.name)}</label>
+        </div>`).join('');
+    }
+
+    specialsSaveBtn.addEventListener('click', () => {
+      const ids = [...specialsPanelList.querySelectorAll('input[type="checkbox"]:checked')]
+        .map(cb => Number(cb.dataset.id));
+      saveSpecials(ids);
+      showToast(t('specialsSaved'), '#C9922A');
+    });
+
+    updateTablesBtnState();
+
+    /* ══════════════════════════════════════════
+       CANCEL AN ORDER
+    ══════════════════════════════════════════ */
+    let cancelTargetId = null;
+    function openCancelDialog(order) {
+      cancelTargetId = order.id;
+      document.getElementById('cancelDlgTitle').textContent = t('cancelDlgTitle')(order.orderNum);
+      const sel = document.getElementById('cancelReason');
+      sel.innerHTML = Object.entries(t('cancelReasons')).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+      document.getElementById('cancelNote').value = '';
+      const warn = document.getElementById('cancelDlgWarn');
+      const paidOnline = order.paid && !order.collected && order.payment && order.payment !== 'pos' && order.payment !== 'pay-at-counter' && order.payment !== 'gift-card';
+      const collectedAmt = order.collected ? (Number(order.dueAtCounter) > 0 ? Number(order.dueAtCounter) : Number(order.total) || 0).toFixed(2) : '';
+      const text = [paidOnline ? t('cancelPaidWarn') : order.payment === 'pos' ? t('cancelPosWarn') : '', collectedAmt ? t('cancelCollectedWarn')(collectedAmt) : '', Number(order.giftCard) > 0 ? t('giftCancelWarn') : ''].filter(Boolean).join(' ');
+      warn.textContent = text; warn.style.display = text ? '' : 'none';
+      document.getElementById('cancelBackdrop').classList.add('open');
+    }
+    function closeCancelDialog() { document.getElementById('cancelBackdrop').classList.remove('open'); cancelTargetId = null; }
+    document.getElementById('cancelKeepBtn').addEventListener('click', closeCancelDialog);
+    document.getElementById('cancelBackdrop').addEventListener('mousedown', e => { if (e.target.id === 'cancelBackdrop') closeCancelDialog(); });
+    document.getElementById('cancelConfirmBtn').addEventListener('click', () => {
+      const order = orders.find(o => o.id === cancelTargetId);
+      if (order && ['placed', 'prep', 'ready'].includes(order.status)) {
+        order.status = 'cancelled';
+        order.cancelledAt = Date.now();
+        order.cancelReason = document.getElementById('cancelReason').value;
+        order.cancelNote = document.getElementById('cancelNote').value.trim().slice(0, 120);
+        saveOrders(orders);
+        showToast(t('toastOrderCancelled')(order.orderNum), '#F87171');
+        render();
+      }
+      closeCancelDialog();
+    });
+
+    /* ══════════════════════════════════════════
+       MENU EDITOR (add / edit / delete dishes)
+       Talks to the server's /menu routes with the staff Live Sync key.
+    ══════════════════════════════════════════ */
+    const menuPanel = document.getElementById('menuPanel'), menuPanelBackdrop = document.getElementById('menuPanelBackdrop'), menuPanelBody = document.getElementById('menuPanelBody');
+    let liveMenu = null;          // { items, categories, editable } from the server
+    let menuEditId = null;        // id being edited, or null when adding
+    let menuMsg = { text: '', kind: '' };
+    let menuDeleteArm = null;     // id waiting for a second tap to confirm delete
+    function menuConn() {
+      const s = window.IdealSync;
+      return (s && s.enabled && s.url && s.key) ? { url: s.url, key: s.key } : null;
+    }
+    async function menuFetch(method, path, body) {
+      const c = menuConn();
+      const r = await fetch(c.url + path, { method, headers: { 'Content-Type': 'application/json', 'x-sync-key': c.key }, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+      return j;
+    }
+    // Keep the specials picker and item-name translations in step with the live menu.
+    function adoptMenu(m) {
+      liveMenu = { ...m, editable: m.editable !== undefined ? m.editable : true }; renderStockStrip(m);   // a successful edit proves editing is on
+      MENU_ITEMS_MINI.length = 0;
+      m.items.forEach(i => { MENU_ITEMS_MINI.push({ id: i.id, name: i.name.en }); ITEM_NAME_ES[i.name.en] = i.name.es; });
+      renderSpecialsPanel();
+      render();
+    }
+    // Inventory: show what is sold out or running low (the server only sends this when INVENTORY=on).
+    function renderStockStrip(m) {
+      const el = document.getElementById('stockStrip'); if (!el) return;
+      const nm = id => { const i = (m.items || []).find(x => x.id === Number(id)); return i ? (currentLang === 'es' ? i.name.es : i.name.en) : ''; };
+      const out = (m.soldOut || []).map(nm).filter(Boolean), low = Object.keys(m.lowStock || {}).map(id => nm(id) ? `${nm(id)} (${m.lowStock[id]})` : '').filter(Boolean);
+      el.innerHTML = (out.length ? `<span class="so"><b>${esc(t('stockOutLabel'))}:</b>${esc(out.join(', '))}</span>` : '') + (out.length && low.length ? ' &nbsp;·&nbsp; ' : '') + (low.length ? `<span><b>${esc(t('stockLowLabel'))}:</b>${esc(low.join(', '))}</span>` : '');
+      el.classList.toggle('on', out.length + low.length > 0);
+      renderStockStrip.last = m;
+    }
+    async function loadLiveMenu() {
+      if (!(window.IdealSync && window.IdealSync.enabled && window.IdealSync.url)) return null;
+      const r = await fetch(window.IdealSync.url + '/menu'); if (!r.ok) throw new Error('menu ' + r.status);
+      adoptMenu(await r.json()); return liveMenu;
+    }
+    function renderMenuPanel() {
+      if (!menuConn()) { menuPanelBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(t('menuNeedSync'))}</div>`; return; }
+      if (!liveMenu) { menuPanelBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(t('menuLoading'))}</div>`; return; }
+      if (!liveMenu.editable) { menuPanelBody.innerHTML = `<div class="menu-msg bad" style="padding:1.1rem">${esc(t('menuNotEditable'))}</div>`; return; }
+      const cats = liveMenu.categories || ['drinks', 'brunch', 'food', 'desserts'];
+      const catTxt = c => { const n = (liveMenu.categoryNames || []).find(x => x.id === c); return t('menuCats')[c] || (n ? (n.name[currentLang] || n.name.en) : c); };
+      const editing = menuEditId !== null ? liveMenu.items.find(i => i.id === menuEditId) : null;
+      const list = cats.map(cat => {
+        const rows = liveMenu.items.filter(i => i.cat === cat);
+        if (!rows.length) return '';
+        return `<div class="menu-list-cat">${esc(catTxt(cat))}</div>` + rows.map(i => `
+          <div class="menu-row" data-id="${i.id}">
+            <div class="mr-name">${esc(currentLang === 'es' ? i.name.es : i.name.en)}${i.name.es !== i.name.en ? `<small>${esc(currentLang === 'es' ? i.name.en : i.name.es)}</small>` : ''}</div>
+            <span class="mr-price">$${i.price.toFixed(2)}${(i.groups || []).length ? `<small title="Choices are set in the venue menu file">+ ${i.groups.length} ${currentLang === 'es' ? 'opciones' : 'option groups'}</small>` : ''}</span>
+            <button class="mini-btn" data-act="edit" data-id="${i.id}">${esc(t('menuEdit'))}</button>
+            <button class="mini-btn danger${menuDeleteArm === i.id ? ' confirming' : ''}" data-act="delete" data-id="${i.id}">${esc(menuDeleteArm === i.id ? t('menuConfirmDelete') : t('menuDelete'))}</button>
+          </div>`).join('');
+      }).join('') || `<div class="menu-msg" style="padding:1.1rem">${esc(t('menuEmpty'))}</div>`;
+      const v = editing || { name: { en: '', es: '' }, desc: { en: '', es: '' }, cat: cats[0], price: '', sugar: false, spice: false };
+      const d = v.desc || { en: '', es: '' };
+      menuPanelBody.innerHTML = `${list}
+        <div class="menu-form" id="menuForm">
+          <div class="service-panel-title" style="font-size:15px">${esc(editing ? t('menuEditTitle') : t('menuAddTitle'))}</div>
+          <label for="mfNameEn">${esc(t('menuNameEn'))}</label><input type="text" id="mfNameEn" maxlength="60" value="${esc(v.name.en)}">
+          <label for="mfNameEs">${esc(t('menuNameEs'))}</label><input type="text" id="mfNameEs" maxlength="60" value="${esc(editing && v.name.es === v.name.en ? '' : v.name.es)}">
+          <label for="mfCat">${esc(t('menuCat'))}</label><select id="mfCat">${cats.map(c => `<option value="${c}" ${c === v.cat ? 'selected' : ''}>${esc(catTxt(c))}</option>`).join('')}</select>
+          <label for="mfPrice">${esc(t('menuPrice'))}</label><input type="number" id="mfPrice" min="0.01" max="500" step="0.01" inputmode="decimal" value="${v.price}">
+          <label for="mfDescEn">${esc(t('menuDescEn'))}</label><input type="text" id="mfDescEn" maxlength="200" value="${esc(d.en)}">
+          <label for="mfDescEs">${esc(t('menuDescEs'))}</label><input type="text" id="mfDescEs" maxlength="200" value="${esc(d.es)}">
+          <label class="chk"><input type="checkbox" id="mfSugar" ${v.sugar ? 'checked' : ''}> ${esc(t('menuSugar'))}</label>
+          <label class="chk"><input type="checkbox" id="mfSpice" ${v.spice ? 'checked' : ''}> ${esc(t('menuSpice'))}</label>
+          <div class="menu-msg ${menuMsg.kind}" id="menuMsg">${esc(menuMsg.text)}</div>
+          <div style="display:flex;gap:8px">
+            <button class="wait-time-save-btn" id="mfSave" style="flex:1">${esc(editing ? t('menuSaveBtn') : t('menuAddBtn'))}</button>
+            ${editing ? `<button class="mini-btn" id="mfCancel" style="padding:9px 12px">${esc(t('menuCancelEdit'))}</button>` : ''}
+          </div>
+        </div>`;
+    }
+    async function openMenuPanel() {
+      menuPanel.classList.add('open'); menuPanelBackdrop.classList.add('open');
+      menuMsg = { text: '', kind: '' }; menuDeleteArm = null;
+      renderMenuPanel();
+      if (menuConn()) {
+        try { await loadLiveMenu(); } catch (e) { menuPanelBody.innerHTML = `<div class="menu-msg bad" style="padding:1.1rem">${esc(t('menuOffline'))}</div>`; return; }
+        renderMenuPanel();
+      }
+    }
+    function closeMenuPanel() { menuPanel.classList.remove('open'); menuPanelBackdrop.classList.remove('open'); menuEditId = null; menuDeleteArm = null; }
+    document.getElementById('menuEditBtn').addEventListener('click', openMenuPanel);
+    document.getElementById('menuPanelClose').addEventListener('click', closeMenuPanel);
+    menuPanelBackdrop.addEventListener('click', closeMenuPanel);
+    menuPanelBody.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      try {
+        if (b.id === 'mfCancel') { menuEditId = null; menuMsg = { text: '', kind: '' }; renderMenuPanel(); return; }
+        if (b.dataset.act === 'edit') { menuEditId = Number(b.dataset.id); menuDeleteArm = null; menuMsg = { text: '', kind: '' }; renderMenuPanel(); document.getElementById('menuForm').scrollIntoView({ block: 'nearest' }); return; }
+        if (b.dataset.act === 'delete') {
+          const id = Number(b.dataset.id);
+          if (menuDeleteArm !== id) { menuDeleteArm = id; renderMenuPanel(); setTimeout(() => { if (menuDeleteArm === id) { menuDeleteArm = null; renderMenuPanel(); } }, 4000); return; }
+          menuDeleteArm = null;
+          adoptMenu(await menuFetch('DELETE', '/menu/items/' + id));
+          if (menuEditId === id) menuEditId = null;
+          menuMsg = { text: t('menuDeleted'), kind: 'ok' }; renderMenuPanel(); showToast(t('menuDeleted'), '#F87171'); return;
+        }
+        if (b.id === 'mfSave') {
+          const priceRaw = document.getElementById('mfPrice').value;
+          const body = {
+            name: { en: document.getElementById('mfNameEn').value, es: document.getElementById('mfNameEs').value },
+            desc: { en: document.getElementById('mfDescEn').value, es: document.getElementById('mfDescEs').value },
+            cat: document.getElementById('mfCat').value, price: priceRaw === '' ? 0 : Number(priceRaw),
+            sugar: document.getElementById('mfSugar').checked, spice: document.getElementById('mfSpice').checked,
+          };
+          const editing = menuEditId !== null;
+          adoptMenu(editing ? await menuFetch('PATCH', '/menu/items/' + menuEditId, body) : await menuFetch('POST', '/menu/items', body));
+          menuEditId = null; menuMsg = { text: t(editing ? 'menuSaved' : 'menuAdded'), kind: 'ok' }; renderMenuPanel(); showToast(t(editing ? 'menuSaved' : 'menuAdded'));
+        }
+      } catch (err) {
+        menuMsg = { text: err.message, kind: 'bad' };
+        const m = document.getElementById('menuMsg'); if (m) { m.textContent = err.message; m.className = 'menu-msg bad'; }
+      }
+    });
+    function onLanguageChangedMenuAndCancel() { if (menuPanel.classList.contains('open')) renderMenuPanel(); if (typeof onLanguageChangedReservations === 'function') onLanguageChangedReservations(); if (typeof onLanguageChangedPromos === 'function') onLanguageChangedPromos(); }
+
+    /* ══════════════════════════════════════════
+       RESERVATIONS panel (needs RESERVATIONS=on and Live Sync with the staff key)
+    ══════════════════════════════════════════ */
+    const rsPanel = document.getElementById('resPanel'), rsBackdrop = document.getElementById('resPanelBackdrop'), rsBody = document.getElementById('resPanelBody'), rsBtn = document.getElementById('resPanelBtn');
+    let rsDate = null, rsData = null, rsArm = null, rsMsg = { text: '', kind: '' }, rsForce = false, rsTimer = null;
+    const rsLocale = () => currentLang === 'es' ? 'es-US' : 'en-US';
+    const rsT = hhmm => new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3))).toLocaleTimeString(rsLocale(), { hour: 'numeric', minute: '2-digit' });
+    const RS_ST = { booked: 'rsSt_booked', pending: 'rsSt_pending', seated: 'rsSt_seated', completed: 'rsSt_completed', cancelled: 'rsSt_cancelled', no_show: 'rsSt_no_show' };
+    async function rsFetch(method, path, body) {
+      const c = menuConn(); if (!c) throw new Error(t('rsNeedSync'));
+      let r; try { r = await fetch(c.url + '/reservations' + path, { method, headers: { 'Content-Type': 'application/json', 'x-sync-key': c.key }, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw new Error(t('rsOffline')); }
+      const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || ('Error ' + r.status)); e.code = j.code; throw e; } return j;
+    }
+    async function rsLoad() { rsData = await rsFetch('GET', '/staff/list' + (rsDate ? '?date=' + rsDate : '')); rsDate = rsData.date; rsCount(); }
+    function rsCount() { if (!rsData || rsData.date !== rsData.today) return; const n = rsData.bookings.filter(b => ['booked', 'pending', 'seated'].includes(b.status)).length; document.getElementById('resPanelBtnCount').textContent = String(n); }
+    function rsShift(n) { const d = new Date(rsDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+    function rsRender() {
+      if (!rsData) { rsBody.innerHTML = ''; return; }
+      const d = rsData, tables = d.tables.filter(x => x.active), isToday = d.date === d.today, cfg = d.config;
+      const free = isToday ? `<div class="rs-free"><b>${esc(t('rsFreeNow'))}</b><br>${d.freeNow.length ? d.freeNow.map(f => `<span class="rs-chip">${esc(f.name)} · ${f.seats} · ${esc(f.freeForMin === null ? t('rsFreeAll') : t('rsFreeFor').replace('{m}', f.freeForMin))}</span>`).join('') : esc(t('rsNoneFree'))}</div>` : '';
+      const rows = d.bookings.length ? d.bookings.map(b => {
+        const live = ['booked', 'pending', 'seated'].includes(b.status), dep = b.deposit;
+        return `<div class="rs-row${live ? '' : ' done'}"><div class="rs-top"><span><span class="rs-time">${esc(rsT(b.time))}</span> &nbsp;<b>${esc(b.name)}</b> × ${b.party}</span><span class="rs-badge ${b.status === 'seated' ? 'ok' : b.status === 'pending' ? 'warn' : ''}">${esc(t(RS_ST[b.status] || 'rsSt_booked'))}</span></div>
+          <div class="rs-meta">${b.phone ? `<a href="tel:${esc(b.phone)}">${esc(b.phone)}</a> · ` : ''}${esc(b.tableName || t('rsNoTable'))} · ${esc(b.code)} · ${esc(t(b.source === 'staff' ? 'rsStaff' : 'rsGuest'))}${dep ? ` · <span class="rs-badge ${dep.status === 'paid' ? 'ok' : 'warn'}">${esc(t(dep.status === 'paid' ? 'rsDepPaid' : dep.status === 'refunded' ? 'rsDepRefunded' : 'rsDepPending'))} $${(dep.cents / 100).toFixed(2)}</span>` : ''}${b.notes ? `<br>${esc(b.notes)}` : ''}</div>
+          <div class="rs-acts">${live ? `<select class="rs-in" data-act="table" data-id="${b.id}"><option value="">${esc(t('rsNoTable'))}</option>${tables.map(x => `<option value="${x.id}" ${x.id === b.tableId ? 'selected' : ''}>${esc(x.name)} (${x.seats})</option>`).join('')}</select>` : ''}
+            ${b.status === 'booked' ? `<button class="mini-btn" data-act="seat" data-id="${b.id}">${esc(t('rsSeat'))}</button>` : ''}${b.status === 'seated' ? `<button class="mini-btn" data-act="done" data-id="${b.id}">${esc(t('rsDone'))}</button>` : ''}
+            ${b.status === 'booked' ? `<button class="mini-btn" data-act="noshow" data-id="${b.id}">${esc(t('rsNoShow'))}</button>` : ''}
+            ${live ? `<button class="mini-btn danger${rsArm === b.id ? ' confirming' : ''}" data-act="cancel" data-id="${b.id}">${esc(rsArm === b.id ? t('rsCancelSure') : t('rsCancel'))}</button>` : ''}
+            ${dep && dep.status === 'paid' ? `<button class="mini-btn" data-act="refund" data-id="${b.id}">${esc(t('rsRefund'))}</button>` : ''}</div></div>`;
+      }).join('') : `<div class="menu-msg" style="padding:1.1rem">${esc(t('rsNone'))}</div>`;
+      const form = `<div class="rs-form"><div style="font-weight:600">${esc(t('rsAddTitle'))}</div>
+        <div class="r2"><div><label>${esc(t('rsName'))}</label><input class="rs-in" id="rsfName" maxlength="60" style="width:100%"></div><div><label>${esc(t('rsPhone'))}</label><input class="rs-in" id="rsfPhone" maxlength="20" style="width:100%"></div></div>
+        <div class="r2"><div><label>${esc(t('rsParty'))}</label><input class="rs-in" id="rsfParty" type="number" min="1" max="99" value="2" style="width:100%"></div><div><label>${esc(t('rsTime'))}</label><input class="rs-in" id="rsfTime" type="time" value="18:00" style="width:100%"></div>
+        <div><label>${esc(t('rsTable'))}</label><select class="rs-in" id="rsfTable" style="width:100%"><option value="">${esc(t('rsAuto'))}</option>${tables.map(x => `<option value="${x.id}">${esc(x.name)} (${x.seats})</option>`).join('')}</select></div></div>
+        <label>${esc(t('rsNotes'))}</label><input class="rs-in" id="rsfNotes" maxlength="200">
+        <div class="menu-msg ${rsMsg.kind}" id="rsMsg">${esc(rsMsg.text)}</div>
+        <div class="rs-acts"><button class="mini-btn" id="rsfAdd">${esc(rsForce ? t('rsAddAnyway') : t('rsAdd'))}</button></div></div>`;
+      const DAYS = t('rsDays');
+      const settings = `<details class="rs-set"${rsRender.open ? ' open' : ''}><summary>${esc(t('rsSettings'))}</summary>
+        <div id="rsTables">${cfg.tables.map(x => `<div class="rs-grid" data-tid="${x.id}"><input class="rs-in rsTn" value="${esc(x.name)}" maxlength="30"><input class="rs-in rsTs" type="number" min="1" max="50" value="${x.seats}"><label class="chk" style="display:flex;gap:4px;font-size:12px;color:var(--cream)"><input type="checkbox" class="rsTa" ${x.active ? 'checked' : ''}> ${esc(t('rsOn'))}</label><span></span></div>`).join('')}</div>
+        <div class="rs-acts"><button class="mini-btn" id="rsAddTable">${esc(t('rsAddTable'))}</button></div>
+        <div style="height:10px"></div>${cfg.hours.map((h, i) => `<div class="rs-hrs" data-d="${i}"><span>${esc(DAYS[i])}</span><input class="rs-in rsHo" type="time" value="${h ? h.open : '11:00'}"><input class="rs-in rsHc" type="time" value="${h ? h.close : '21:00'}"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="rsHx" ${h ? '' : 'checked'}> ${esc(t('rsClosed'))}</label></div>`).join('')}
+        <div class="r2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${[['durationMin', 'rsDuration'], ['slotMin', 'rsSlot'], ['lastSeatingMin', 'rsLast'], ['leadMin', 'rsLead'], ['advanceDays', 'rsAdvance'], ['maxParty', 'rsMaxParty'], ['depositPerGuestCents', 'rsDep'], ['depositMinParty', 'rsDepMin'], ['cancelCutoffHours', 'rsCutoff']].map(([k, l]) => `<div><label style="font-size:11px;color:var(--smoke)">${esc(t(l))}</label><input class="rs-in rsNum" data-k="${k}" type="number" value="${cfg[k]}" style="width:100%"></div>`).join('')}</div>
+        <label style="font-size:11px;color:var(--smoke);display:block;margin-top:10px">${esc(t('rsClosedDates'))}</label><input class="rs-in" id="rsClosedDates" value="${esc((cfg.closedDates || []).join(', '))}" style="width:100%">
+        <div class="menu-msg ${rsMsg.kind}" id="rsSetMsg"></div><div class="rs-acts"><button class="mini-btn" id="rsSaveCfg">${esc(t('rsSave'))}</button></div></details>`;
+      rsBody.innerHTML = `<div class="rs-nav"><button class="mini-btn" data-act="prev">◀</button><input type="date" id="rsDateIn" value="${d.date}"><button class="mini-btn" data-act="next">▶</button><button class="mini-btn" data-act="today">${esc(t('rsToday'))}</button></div>${free}${rows}${form}${settings}`;
+    }
+    async function rsRefresh(keepMsg) { try { await rsLoad(); if (!keepMsg) rsMsg = { text: '', kind: '' }; rsRender(); } catch (e) { rsBody.innerHTML = `<div class="menu-msg bad" style="padding:1.1rem">${esc(e.message)}</div>`; } }
+    async function openResPanel() { rsPanel.classList.add('open'); rsBackdrop.classList.add('open'); rsArm = null; rsForce = false; rsMsg = { text: '', kind: '' }; await rsRefresh(); clearInterval(rsTimer); rsTimer = setInterval(() => { if (rsPanel.classList.contains('open') && !rsBody.contains(document.activeElement)) rsRefresh(true); }, 30000); }
+    function closeResPanel() { rsPanel.classList.remove('open'); rsBackdrop.classList.remove('open'); clearInterval(rsTimer); }
+    rsBtn.addEventListener('click', openResPanel); document.getElementById('resPanelClose').addEventListener('click', closeResPanel); rsBackdrop.addEventListener('click', closeResPanel);
+    rsBody.addEventListener('change', async e => {
+      if (e.target.id === 'rsDateIn') { rsDate = e.target.value; rsForce = false; await rsRefresh(); return; }
+      if (e.target.dataset && e.target.dataset.act === 'table') {
+        try { await rsFetch('PATCH', '/staff/' + e.target.dataset.id, { tableId: e.target.value ? Number(e.target.value) : null }); rsMsg = { text: '', kind: '' }; } catch (err) { rsMsg = { text: err.message, kind: 'bad' }; showToast(err.message, '#F87171'); }
+        await rsRefresh(true);
+      }
+    });
+    rsBody.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      try {
+        const act = b.dataset.act, id = b.dataset.id;
+        if (act === 'prev' || act === 'next' || act === 'today') { rsDate = act === 'today' ? null : rsShift(act === 'prev' ? -1 : 1); rsForce = false; await rsRefresh(); return; }
+        if (b.id === 'rsAddTable') { document.getElementById('rsTables').insertAdjacentHTML('beforeend', `<div class="rs-grid" data-tid=""><input class="rs-in rsTn" maxlength="30"><input class="rs-in rsTs" type="number" min="1" max="50" value="4"><label class="chk" style="display:flex;gap:4px;font-size:12px;color:var(--cream)"><input type="checkbox" class="rsTa" checked> ${esc(t('rsOn'))}</label><span></span></div>`); rsRender.open = true; return; }
+        if (b.id === 'rsSaveCfg') {
+          const body = { tables: [...document.querySelectorAll('#rsTables .rs-grid')].filter(r => r.querySelector('.rsTn').value.trim()).map(r => ({ id: r.dataset.tid ? Number(r.dataset.tid) : undefined, name: r.querySelector('.rsTn').value, seats: Number(r.querySelector('.rsTs').value), active: r.querySelector('.rsTa').checked })),
+            hours: [...document.querySelectorAll('.rs-hrs')].map(r => r.querySelector('.rsHx').checked ? { closed: true } : { open: r.querySelector('.rsHo').value, close: r.querySelector('.rsHc').value }),
+            closedDates: document.getElementById('rsClosedDates').value.split(',').map(x => x.trim()).filter(Boolean) };
+          document.querySelectorAll('.rsNum').forEach(i => { body[i.dataset.k] = Number(i.value); });
+          rsRender.open = true; const m = document.getElementById('rsSetMsg');
+          try { await rsFetch('PUT', '/staff/config', body); await rsLoad(); rsMsg = { text: '', kind: '' }; rsRender(); document.getElementById('rsSetMsg').textContent = t('rsSaved'); document.getElementById('rsSetMsg').className = 'menu-msg ok'; showToast(t('rsSaved')); }
+          catch (err) { m.textContent = err.message; m.className = 'menu-msg bad'; }
+          return;
+        }
+        if (b.id === 'rsfAdd') {
+          const body = { name: document.getElementById('rsfName').value, phone: document.getElementById('rsfPhone').value, party: Number(document.getElementById('rsfParty').value), date: rsDate, time: document.getElementById('rsfTime').value, notes: document.getElementById('rsfNotes').value,
+            tableId: document.getElementById('rsfTable').value ? Number(document.getElementById('rsfTable').value) : undefined, force: rsForce || undefined };
+          try { await rsFetch('POST', '/staff/book', body); rsForce = false; rsMsg = { text: '', kind: '' }; showToast(t('rsSaved')); await rsRefresh(); }
+          catch (err) { rsForce = err.code === 'no_table' || err.code === 'table_taken'; rsMsg = { text: err.message, kind: 'bad' }; rsRender(); }
+          return;
+        }
+        if (!id) return;
+        if (act === 'cancel') { if (rsArm !== Number(id)) { rsArm = Number(id); rsRender(); setTimeout(() => { if (rsArm === Number(id)) { rsArm = null; rsRender(); } }, 4000); return; } rsArm = null; await rsFetch('PATCH', '/staff/' + id, { status: 'cancelled' }); await rsRefresh(); return; }
+        if (act === 'refund') { await rsFetch('POST', '/staff/' + id + '/refund'); await rsRefresh(); return; }
+        const st = act === 'seat' ? 'seated' : act === 'done' ? 'completed' : act === 'noshow' ? 'no_show' : null; if (!st) return;
+        const bk = rsData.bookings.find(x => x.id === Number(id));
+        await rsFetch('PATCH', '/staff/' + id, { status: st });
+        if (bk && bk.tableName && getAllTables().includes(bk.tableName)) {          // keep the tables board in step when the table is called "Table N"
+          const ts = loadTableStatus(); if (st === 'seated') ts[bk.tableName] = 'occupied'; else if (st === 'completed') delete ts[bk.tableName]; saveTableStatus(ts); if (typeof renderTablesPanel === 'function') renderTablesPanel();
+        }
+        await rsRefresh();
+      } catch (err) { rsMsg = { text: err.message, kind: 'bad' }; showToast(err.message, '#F87171'); rsRender(); }
+    });
+    function onLanguageChangedReservations() { if (rsPanel.classList.contains('open')) rsRender(); }
+    // Show the button only when the server has reservations on and this screen has the staff key.
+    let rsChecked = false;   // keeps asking every 10 s until the server answers
+    async function checkReservations() {
+      const c = menuConn(); if (!c || rsChecked) return;
+      try { const r = await fetch(c.url + '/reservations/config'); if (!r.ok) return; const j = await r.json(); rsChecked = true; if (!j.enabled) return; rsBtn.style.display = ''; await rsLoad(); }
+      catch (e) { /* off or unreachable: try again */ }
+    }
+    setTimeout(checkReservations, 1500); setInterval(checkReservations, 10000); setInterval(() => { if (rsBtn.style.display !== 'none' && !rsPanel.classList.contains('open')) rsLoad().catch(() => {}); }, 60000);
+
+    /* ══════════════════════════════════════════
+       PROMOTIONS panel (needs PROMOS=on and Live Sync with the staff key)
+    ══════════════════════════════════════════ */
+    const pmPanel = document.getElementById('promoPanel'), pmBackdrop = document.getElementById('promoPanelBackdrop'), pmBody = document.getElementById('promoPanelBody'), pmBtn = document.getElementById('promoPanelBtn');
+    let pmData = null, pmEditId = null, pmArm = null, pmMsg = { text: '', kind: '' };
+    function pmRender() {
+      document.getElementById('promoPanelTitle').textContent = t('promoTitle');
+      if (!menuConn()) { pmBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(t('promoNeedSync'))}</div>`; return; }
+      if (!pmData) { pmBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(t('promoLoading'))}</div>`; return; }
+      const L = o => (currentLang === 'es' ? o.es : o.en) || o.en;
+      const ed = pmEditId !== null ? pmData.items.find(i => i.id === pmEditId) : null;
+      const v = ed || { title: { en: '', es: '' }, text: { en: '', es: '' }, badge: '', image: '', start: '', end: '', active: true };
+      const rows = pmData.items.map((i, n) => `
+        <div class="menu-row" data-id="${i.id}">
+          <div class="mr-name">${i.badge ? esc(i.badge) + ' ' : ''}${esc(L(i.title))}<small>${esc(t('promoStatus')[i.status] || i.status)}${i.start || i.end ? ' · ' + esc((i.start || '…') + ' → ' + (i.end || '…')) : ''}</small></div>
+          <button class="mini-btn" data-act="up" data-id="${i.id}" ${n === 0 ? 'disabled' : ''} aria-label="${esc(t('promoUp'))}" title="${esc(t('promoUp'))}">↑</button>
+          <button class="mini-btn" data-act="down" data-id="${i.id}" ${n === pmData.items.length - 1 ? 'disabled' : ''} aria-label="${esc(t('promoDown'))}" title="${esc(t('promoDown'))}">↓</button>
+          <button class="mini-btn" data-act="edit" data-id="${i.id}">${esc(t('promoEdit'))}</button>
+          <button class="mini-btn danger${pmArm === i.id ? ' confirming' : ''}" data-act="delete" data-id="${i.id}">${esc(pmArm === i.id ? t('promoConfirm') : t('promoDelete'))}</button>
+        </div>`).join('') || `<div class="menu-msg" style="padding:1.1rem">${esc(t('promoNone'))}</div>`;
+      pmBody.innerHTML = `<div class="menu-msg" style="padding:.8rem 1.1rem 0">${esc(t('promoIntro'))}${pmData.kioskOnly ? ' ' + esc(t('promoKioskOnly')) : ''}</div>${rows}
+        <div class="menu-form" id="pmForm">
+          <div class="service-panel-title" style="font-size:15px">${esc(ed ? t('promoEditTitle') : t('promoAddTitle'))}</div>
+          <label for="pmTitleEn">${esc(t('promoTitleEn'))}</label><input type="text" id="pmTitleEn" maxlength="60" value="${esc(v.title.en)}">
+          <label for="pmTitleEs">${esc(t('promoTitleEs'))}</label><input type="text" id="pmTitleEs" maxlength="60" value="${esc(ed && v.title.es === v.title.en ? '' : v.title.es)}">
+          <label for="pmTextEn">${esc(t('promoTextEn'))}</label><input type="text" id="pmTextEn" maxlength="140" value="${esc(v.text.en)}">
+          <label for="pmTextEs">${esc(t('promoTextEs'))}</label><input type="text" id="pmTextEs" maxlength="140" value="${esc(ed && v.text.es === v.text.en ? '' : v.text.es)}">
+          <label for="pmBadge">${esc(t('promoBadge'))}</label><input type="text" id="pmBadge" maxlength="8" value="${esc(v.badge)}">
+          <label for="pmImage">${esc(t('promoImage'))}</label><input type="text" id="pmImage" maxlength="300" value="${esc(v.image)}">
+          <label for="pmStart">${esc(t('promoStart'))}</label><input type="text" id="pmStart" placeholder="2026-12-01" maxlength="10" value="${esc(v.start)}">
+          <label for="pmEnd">${esc(t('promoEnd'))}</label><input type="text" id="pmEnd" placeholder="2026-12-31" maxlength="10" value="${esc(v.end)}">
+          <label class="chk"><input type="checkbox" id="pmActive" ${v.active ? 'checked' : ''}> ${esc(t('promoActive'))}</label>
+          <div class="menu-msg ${pmMsg.kind}" id="pmMsg">${esc(pmMsg.text)}</div>
+          <div style="display:flex;gap:8px">
+            <button class="wait-time-save-btn" id="pmSave" style="flex:1">${esc(ed ? t('promoSaveBtn') : t('promoAddBtn'))}</button>
+            ${ed ? `<button class="mini-btn" id="pmCancel" style="padding:9px 12px">${esc(t('promoCancel'))}</button>` : ''}
+          </div>
+        </div>`;
+    }
+    async function pmLoad() { pmData = await menuFetch('GET', '/promos/all'); }
+    async function openPromoPanel() {
+      pmPanel.classList.add('open'); pmBackdrop.classList.add('open'); pmMsg = { text: '', kind: '' }; pmArm = null; pmEditId = null; pmRender();
+      if (menuConn()) { try { await pmLoad(); } catch (e) { pmMsg = { text: e.message, kind: 'bad' }; pmData = { items: [] }; } pmRender(); }
+    }
+    function closePromoPanel() { pmPanel.classList.remove('open'); pmBackdrop.classList.remove('open'); pmEditId = null; pmArm = null; }
+    pmBtn.addEventListener('click', openPromoPanel); document.getElementById('promoPanelClose').addEventListener('click', closePromoPanel); pmBackdrop.addEventListener('click', closePromoPanel);
+    pmBody.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      try {
+        if (b.id === 'pmCancel') { pmEditId = null; pmMsg = { text: '', kind: '' }; pmRender(); return; }
+        const id = Number(b.dataset.id);
+        if (b.dataset.act === 'edit') { pmEditId = id; pmArm = null; pmMsg = { text: '', kind: '' }; pmRender(); document.getElementById('pmForm').scrollIntoView({ block: 'nearest' }); return; }
+        if (b.dataset.act === 'up' || b.dataset.act === 'down') { pmData = await menuFetch('PATCH', '/promos/items/' + id, { move: b.dataset.act }); pmRender(); return; }
+        if (b.dataset.act === 'delete') {
+          if (pmArm !== id) { pmArm = id; pmRender(); setTimeout(() => { if (pmArm === id) { pmArm = null; pmRender(); } }, 4000); return; }
+          pmArm = null; pmData = await menuFetch('DELETE', '/promos/items/' + id); if (pmEditId === id) pmEditId = null;
+          pmMsg = { text: t('promoDeleted'), kind: 'ok' }; pmRender(); showToast(t('promoDeleted'), '#F87171'); return;
+        }
+        if (b.id === 'pmSave') {
+          const g = k => document.getElementById(k).value;
+          const body = { title: { en: g('pmTitleEn'), es: g('pmTitleEs') }, text: { en: g('pmTextEn'), es: g('pmTextEs') }, badge: g('pmBadge'), image: g('pmImage'), start: g('pmStart').trim(), end: g('pmEnd').trim(), active: document.getElementById('pmActive').checked };
+          const editing = pmEditId !== null;
+          pmData = await menuFetch(editing ? 'PATCH' : 'POST', editing ? '/promos/items/' + pmEditId : '/promos/items', body);
+          pmEditId = null; pmMsg = { text: t(editing ? 'promoSaved' : 'promoAdded'), kind: 'ok' }; pmRender(); showToast(t(editing ? 'promoSaved' : 'promoAdded'));
+        }
+      } catch (err) { pmMsg = { text: err.message, kind: 'bad' }; const m = document.getElementById('pmMsg'); if (m) { m.textContent = err.message; m.className = 'menu-msg bad'; } }
+    });
+    function onLanguageChangedPromos() { if (pmPanel.classList.contains('open')) pmRender(); if (typeof gsPanel !== 'undefined' && gsPanel.classList.contains('open')) gsRender(); }
+    // Ask the server whether promotions are on. Keeps asking every 10 s until it gets an answer,
+    // so a server restart or a network blip at page load doesn't hide the button for good.
+    let pmChecked = false;
+    async function checkPromos() {
+      const c = menuConn(); if (!c || pmChecked) return;
+      try { const r = await fetch(c.url + '/promos'); if (!r.ok) return; const j = await r.json(); pmChecked = true; window.khServerOk = true; if (j.enabled) pmBtn.style.display = ''; }
+      catch (e) { window.khServerOk = false; /* unreachable: try again */ }
+    }
+    setTimeout(checkPromos, 1500); setInterval(checkPromos, 10000);
+
+    // Pick up menu changes made on another device when the kitchen screen loads.
+    setTimeout(() => { loadLiveMenu().catch(() => {}); }, 1200);
+    setInterval(() => { if (window.IdealSync && window.IdealSync.enabled && window.IdealSync.url) fetch(window.IdealSync.url + '/menu').then(r => r.ok ? r.json() : null).then(m => { if (m && m.items) renderStockStrip(m); }).catch(() => {}); }, 30000);
+
+    /* ══════════════════════════════════════════
+       GUESTS panel — from the guest home page (home.html): celebration requests, events, sign-ups.
+       Needs Live Sync with the staff key. See server/community.js.
+    ══════════════════════════════════════════ */
+    const gsPanel = document.getElementById('guestPanel'), gsBackdrop = document.getElementById('guestPanelBackdrop'), gsBody = document.getElementById('guestPanelBody'), gsBtn = document.getElementById('guestPanelBtn');
+    const GS = {
+      en: { title: '🎉 Guests', tReq: 'Celebrations', tEv: 'Events', tSg: 'Sign-ups', loading: 'Loading…', needSync: 'Open this screen with the staff Live Sync link (…&key=…) to see guest requests.',
+        noReq: 'No celebration requests yet. Guests send them from the home page.', guests: n => `${n} guests`, sent: 'sent', st: { new: 'New', contacted: 'Contacted', confirmed: 'Confirmed', declined: 'Declined' },
+        occ: { birthday: '🎂 Birthday', anniversary: '💍 Anniversary', graduation: '🎓 Graduation', shower: '🍼 Shower', corporate: '💼 Work / team', other: '🎉 Other' },
+        del: 'Delete', sure: 'Sure?', noEv: 'No events yet. Add one below — guests see upcoming events on the home page.', addEv: 'Add an event', editEv: 'Edit event', save: 'Save changes', add: 'Add event', cancel: 'Cancel', edit: 'Edit',
+        evTitleEn: 'Title (English)', evTitleEs: 'Title (Spanish, optional)', evDate: 'Date', evTime: 'Start time (optional)', evEnd: 'End time (optional)', evPlace: 'Place (optional)', evTextEn: 'Details (English)', evTextEs: 'Details (Spanish, optional)', evImg: 'Picture (file name or https address, optional)', evActive: 'Show on the home page', hidden: 'hidden', past: 'past',
+        sgCount: n => `${n} people on the list`, csv: 'Download CSV', noSg: 'No sign-ups yet.', sgNote: 'Everyone here agreed to hear about offers. Delete someone who asks to unsubscribe.', saved: 'Saved.', added: 'Added.', removed: 'Deleted.' },
+      es: { title: '🎉 Clientes', tReq: 'Celebraciones', tEv: 'Eventos', tSg: 'Suscripciones', loading: 'Cargando…', needSync: 'Abre esta pantalla con el enlace de Live Sync del personal (…&key=…) para ver las solicitudes.',
+        noReq: 'Aún no hay solicitudes de celebración. Los clientes las envían desde la página de inicio.', guests: n => `${n} invitados`, sent: 'enviada', st: { new: 'Nueva', contacted: 'Contactado', confirmed: 'Confirmada', declined: 'Rechazada' },
+        occ: { birthday: '🎂 Cumpleaños', anniversary: '💍 Aniversario', graduation: '🎓 Graduación', shower: '🍼 Shower', corporate: '💼 Trabajo / equipo', other: '🎉 Otra' },
+        del: 'Borrar', sure: '¿Seguro?', noEv: 'Aún no hay eventos. Agrega uno abajo: los clientes ven los próximos en la página de inicio.', addEv: 'Agregar evento', editEv: 'Editar evento', save: 'Guardar cambios', add: 'Agregar evento', cancel: 'Cancelar', edit: 'Editar',
+        evTitleEn: 'Título (inglés)', evTitleEs: 'Título (español, opcional)', evDate: 'Fecha', evTime: 'Hora de inicio (opcional)', evEnd: 'Hora de fin (opcional)', evPlace: 'Lugar (opcional)', evTextEn: 'Detalles (inglés)', evTextEs: 'Detalles (español, opcional)', evImg: 'Imagen (nombre de archivo o dirección https, opcional)', evActive: 'Mostrar en la página de inicio', hidden: 'oculto', past: 'pasado',
+        sgCount: n => `${n} personas en la lista`, csv: 'Descargar CSV', noSg: 'Aún no hay suscripciones.', sgNote: 'Todos aceptaron recibir ofertas. Borra a quien pida darse de baja.', saved: 'Guardado.', added: 'Agregado.', removed: 'Borrado.' },
+    };
+    const gt = k => (GS[currentLang] || GS.en)[k] !== undefined ? (GS[currentLang] || GS.en)[k] : GS.en[k];
+    let gsTab = 'req', gsData = null, gsEditId = null, gsArm = null, gsMsg = { text: '', kind: '' };
+    const gsL = o => (o && ((currentLang === 'es' ? o.es : o.en) || o.en)) || '';
+    const gsDay = ymd => { if (!ymd) return ''; const d = new Date(ymd + 'T12:00:00'); return d.toLocaleDateString(currentLang === 'es' ? 'es-US' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); };
+    const gsTime = hm => { if (!hm) return ''; const [h, m] = hm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(currentLang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' }); };
+    function gsCount(n) { const c = document.getElementById('guestCount'); c.hidden = !(n > 0); c.textContent = n > 99 ? '99+' : String(n); }
+    function gsRender() {
+      document.getElementById('guestPanelTitle').textContent = gt('title');
+      document.getElementById('guestTabs').innerHTML = ['req', 'ev', 'sg'].map(k => `<button data-gtab="${k}" class="${gsTab === k ? 'on' : ''}">${esc(gt({ req: 'tReq', ev: 'tEv', sg: 'tSg' }[k]))}${k === 'req' && gsData && gsData.newRequests ? ' (' + gsData.newRequests + ')' : ''}</button>`).join('');
+      if (!menuConn()) { gsBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(gt('needSync'))}</div>`; return; }
+      if (!gsData) { gsBody.innerHTML = `<div class="menu-msg" style="padding:1.1rem">${esc(gt('loading'))}</div>`; return; }
+      const msg = `<div class="menu-msg ${gsMsg.kind}" id="gsMsg" style="padding:${gsMsg.text ? '.6rem 1.1rem' : '0'}">${esc(gsMsg.text)}</div>`;
+      if (gsTab === 'req') {
+        gsBody.innerHTML = msg + (gsData.requests.length ? gsData.requests.map(r => `
+          <div class="gs-req">
+            <div class="top"><span>${esc((gt('occ')[r.occasion] || r.occasion))} · ${esc(r.name)}</span><span class="gs-pill ${esc(r.status)}">${esc(gt('st')[r.status] || r.status)}</span></div>
+            <div class="meta">📅 ${esc(gsDay(r.date))}${r.time ? ' · ' + esc(gsTime(r.time)) : ''} · 👥 ${esc(gt('guests')(r.guests))}<br>
+              ${r.phone ? `📞 <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''}${r.phone && r.email ? ' · ' : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}${r.lang === 'es' ? ' · ES' : ''}<br>
+              <small>${esc(gt('sent'))} ${esc(new Date(r.createdAt).toLocaleString(currentLang === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</small></div>
+            ${r.notes ? `<div class="notes">${esc(r.notes)}</div>` : ''}
+            <div class="acts">${['contacted', 'confirmed', 'declined'].filter(s => s !== r.status).map(s2 => `<button class="mini-btn" data-gact="status" data-st="${s2}" data-id="${r.id}">${esc(gt('st')[s2])}</button>`).join('')}
+              <button class="mini-btn danger${gsArm === 'r' + r.id ? ' confirming' : ''}" data-gact="delreq" data-id="${r.id}" style="margin-left:auto">${esc(gsArm === 'r' + r.id ? gt('sure') : gt('del'))}</button></div>
+          </div>`).join('') : `<div class="menu-msg" style="padding:1.1rem">${esc(gt('noReq'))}</div>`);
+        return;
+      }
+      if (gsTab === 'ev') {
+        const today = new Date().toISOString().slice(0, 10);
+        const ed = gsEditId !== null ? gsData.events.find(e => e.id === gsEditId) : null;
+        const v = ed || { title: { en: '', es: '' }, text: { en: '', es: '' }, date: '', time: '', endTime: '', place: '', image: '', active: true };
+        const rows = gsData.events.map(e => `
+          <div class="menu-row">
+            <div class="mr-name">${esc(gsL(e.title))}<small>${esc(gsDay(e.date))}${e.time ? ' · ' + esc(gsTime(e.time)) : ''}${!e.active ? ' · ' + esc(gt('hidden')) : e.date < today ? ' · ' + esc(gt('past')) : ''}</small></div>
+            <button class="mini-btn" data-gact="edit" data-id="${e.id}">${esc(gt('edit'))}</button>
+            <button class="mini-btn danger${gsArm === 'e' + e.id ? ' confirming' : ''}" data-gact="delev" data-id="${e.id}">${esc(gsArm === 'e' + e.id ? gt('sure') : gt('del'))}</button>
+          </div>`).join('') || `<div class="menu-msg" style="padding:1.1rem">${esc(gt('noEv'))}</div>`;
+        gsBody.innerHTML = msg + rows + `
+          <div class="menu-form" id="gsForm">
+            <div class="service-panel-title" style="font-size:15px">${esc(ed ? gt('editEv') : gt('addEv'))}</div>
+            <label for="gsTitleEn">${esc(gt('evTitleEn'))}</label><input type="text" id="gsTitleEn" maxlength="70" value="${esc(v.title.en)}">
+            <label for="gsTitleEs">${esc(gt('evTitleEs'))}</label><input type="text" id="gsTitleEs" maxlength="70" value="${esc(ed && v.title.es === v.title.en ? '' : v.title.es)}">
+            <label for="gsDate">${esc(gt('evDate'))}</label><input type="date" id="gsDate" value="${esc(v.date)}">
+            <div style="display:flex;gap:8px"><div style="flex:1"><label for="gsTime">${esc(gt('evTime'))}</label><input type="time" id="gsTime" value="${esc(v.time)}"></div><div style="flex:1"><label for="gsEnd">${esc(gt('evEnd'))}</label><input type="time" id="gsEnd" value="${esc(v.endTime)}"></div></div>
+            <label for="gsPlace">${esc(gt('evPlace'))}</label><input type="text" id="gsPlace" maxlength="80" value="${esc(v.place)}">
+            <label for="gsTextEn">${esc(gt('evTextEn'))}</label><textarea id="gsTextEn" maxlength="300" rows="3">${esc(v.text.en)}</textarea>
+            <label for="gsTextEs">${esc(gt('evTextEs'))}</label><textarea id="gsTextEs" maxlength="300" rows="3">${esc(ed && v.text.es === v.text.en ? '' : v.text.es)}</textarea>
+            <label for="gsImg">${esc(gt('evImg'))}</label><input type="text" id="gsImg" maxlength="300" value="${esc(v.image)}">
+            <label class="chk"><input type="checkbox" id="gsActive" ${v.active ? 'checked' : ''}> ${esc(gt('evActive'))}</label>
+            <div style="display:flex;gap:8px">
+              <button class="wait-time-save-btn" id="gsSave" style="flex:1">${esc(ed ? gt('save') : gt('add'))}</button>
+              ${ed ? `<button class="mini-btn" id="gsCancel" style="padding:9px 12px">${esc(gt('cancel'))}</button>` : ''}
+            </div>
+          </div>`;
+        return;
+      }
+      const sg = gsData.signups;
+      gsBody.innerHTML = msg + `<div class="gs-sum"><span>${esc(gt('sgCount')(sg.count))}</span><button class="wait-time-save-btn" id="gsCsv" ${sg.count ? '' : 'disabled'}>${esc(gt('csv'))}</button></div>
+        <div class="menu-msg" style="padding:.6rem 1.1rem">${esc(gt('sgNote'))}</div>` +
+        (sg.recent.length ? sg.recent.map(x => `<div class="menu-row"><div class="mr-name">${esc(x.name)}<small>${esc([x.email, x.phone, x.birthday ? '🎂 ' + x.birthday : ''].filter(Boolean).join(' · '))}</small></div>
+          <button class="mini-btn danger${gsArm === 's' + x.id ? ' confirming' : ''}" data-gact="delsg" data-id="${x.id}">${esc(gsArm === 's' + x.id ? gt('sure') : gt('del'))}</button></div>`).join('') : `<div class="menu-msg" style="padding:1.1rem">${esc(gt('noSg'))}</div>`);
+    }
+    async function gsLoad() { gsData = await menuFetch('GET', '/community/admin'); gsCount(gsData.newRequests); }
+    async function openGuestPanel() {
+      gsPanel.classList.add('open'); gsBackdrop.classList.add('open'); gsMsg = { text: '', kind: '' }; gsArm = null; gsEditId = null; gsRender();
+      if (menuConn()) { try { await gsLoad(); } catch (e) { gsMsg = { text: e.message, kind: 'bad' }; gsData = { requests: [], events: [], signups: { count: 0, recent: [] }, newRequests: 0 }; } gsRender(); }
+    }
+    function closeGuestPanel() { gsPanel.classList.remove('open'); gsBackdrop.classList.remove('open'); gsEditId = null; gsArm = null; }
+    gsBtn.addEventListener('click', openGuestPanel); document.getElementById('guestPanelClose').addEventListener('click', closeGuestPanel); gsBackdrop.addEventListener('click', closeGuestPanel);
+    document.getElementById('guestTabs').addEventListener('click', e => { const b = e.target.closest('[data-gtab]'); if (!b) return; gsTab = b.dataset.gtab; gsArm = null; gsEditId = null; gsMsg = { text: '', kind: '' }; gsRender(); });
+    const gsArmFor = (key) => { if (gsArm !== key) { gsArm = key; gsRender(); setTimeout(() => { if (gsArm === key) { gsArm = null; gsRender(); } }, 4000); return false; } gsArm = null; return true; };
+    gsBody.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      const id = Number(b.dataset.id), act = b.dataset.gact;
+      try {
+        if (act === 'status') { const j = await menuFetch('PATCH', '/community/requests/' + id, { status: b.dataset.st }); gsData.requests = j.requests; gsData.newRequests = j.newRequests; gsCount(j.newRequests); gsMsg = { text: '', kind: '' }; gsRender(); return; }
+        if (act === 'delreq') { if (!gsArmFor('r' + id)) return; const j = await menuFetch('DELETE', '/community/requests/' + id); gsData.requests = j.requests; gsData.newRequests = j.newRequests; gsCount(j.newRequests); gsMsg = { text: gt('removed'), kind: 'ok' }; gsRender(); return; }
+        if (act === 'edit') { gsEditId = id; gsArm = null; gsMsg = { text: '', kind: '' }; gsRender(); document.getElementById('gsForm').scrollIntoView({ block: 'nearest' }); return; }
+        if (act === 'delev') { if (!gsArmFor('e' + id)) return; const j = await menuFetch('DELETE', '/community/events/' + id); gsData.events = j.events; if (gsEditId === id) gsEditId = null; gsMsg = { text: gt('removed'), kind: 'ok' }; gsRender(); return; }
+        if (act === 'delsg') { if (!gsArmFor('s' + id)) return; const j = await menuFetch('DELETE', '/community/signups/' + id); gsData.signups = j.signups; gsMsg = { text: gt('removed'), kind: 'ok' }; gsRender(); return; }
+        if (b.id === 'gsCancel') { gsEditId = null; gsMsg = { text: '', kind: '' }; gsRender(); return; }
+        if (b.id === 'gsSave') {
+          const g = k => document.getElementById(k).value;
+          const body = { title: { en: g('gsTitleEn'), es: g('gsTitleEs') }, text: { en: g('gsTextEn'), es: g('gsTextEs') }, date: g('gsDate'), time: g('gsTime'), endTime: g('gsEnd'), place: g('gsPlace'), image: g('gsImg').trim(), active: document.getElementById('gsActive').checked };
+          const editing = gsEditId !== null;
+          const j = await menuFetch(editing ? 'PATCH' : 'POST', editing ? '/community/events/' + gsEditId : '/community/events', body);
+          gsData.events = j.events; gsEditId = null; gsMsg = { text: gt(editing ? 'saved' : 'added'), kind: 'ok' }; gsRender(); showToast(gt(editing ? 'saved' : 'added')); return;
+        }
+        if (b.id === 'gsCsv') {
+          const c = menuConn(); const r = await fetch(c.url + '/community/signups.csv', { headers: { 'x-sync-key': c.key } });
+          if (!r.ok) throw new Error('Error ' + r.status);
+          const url = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = url; a.download = 'signups-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+      } catch (err) { gsMsg = { text: err.message, kind: 'bad' }; const m = document.getElementById('gsMsg'); if (m) { m.textContent = err.message; m.className = 'menu-msg bad'; m.style.padding = '.6rem 1.1rem'; } else gsRender(); }
+    });
+    // Show the button when the server has the guest extras; keep the "new requests" badge fresh (and tell staff when one arrives).
+    let gsLastNew = null;
+    async function gsPoll() {
+      const c = menuConn(); if (!c) return;
+      try {
+        const r = await fetch(c.url + '/community/new-count', { headers: { 'x-sync-key': c.key } });
+        window.khServerOk = true; window.khKeyBad = r.status === 401; if (!r.ok) return;
+        const j = await r.json(); gsBtn.style.display = ''; gsSeen = true; gsCount(j.newRequests);
+        if (gsLastNew !== null && j.newRequests > gsLastNew) { showToast(currentLang === 'es' ? '🎉 Nueva solicitud de celebración' : '🎉 New celebration request', '#C9922A'); try { playReadyBeep(); } catch (e) {} if (gsPanel.classList.contains('open')) { await gsLoad(); gsRender(); } }
+        gsLastNew = j.newRequests;
+      } catch (e) { window.khServerOk = false; /* off or unreachable */ }
+    }
+    // Every 45 s once the server has answered; every 10 s until then.
+    let gsSeen = false;
+    setTimeout(gsPoll, 1700); setInterval(gsPoll, 45000); setInterval(() => { if (!gsSeen) gsPoll(); }, 10000);
+
+    /* ══════════════════════════════════════════
+       TOASTS
+    ══════════════════════════════════════════ */
+    function showToast(msg, color = '#C9922A') {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      const dot = document.createElement('span'); dot.className = 'toast-dot'; dot.style.background = color;
+      el.appendChild(dot); el.appendChild(document.createTextNode(String(msg)));
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3100);
+    }
+
+    /* ══════════════════════════════════════════
+       AUDIO CUES
+    ══════════════════════════════════════════ */
+    function playReadyBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [523, 659, 784].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.frequency.value = freq;
+          osc.type = 'sine';
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.25);
+          osc.start(ctx.currentTime + i * 0.15);
+          osc.stop(ctx.currentTime + i * 0.15 + 0.3);
+        });
+      } catch {}
+    }
+
+    function playServiceChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [880, 660].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.frequency.value = freq;
+          osc.type = 'triangle';
+          gain.gain.setValueAtTime(0.16, ctx.currentTime + i * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.3);
+          osc.start(ctx.currentTime + i * 0.18);
+          osc.stop(ctx.currentTime + i * 0.18 + 0.35);
+        });
+      } catch {}
+    }
+
+    /* ══════════════════════════════════════════
+       LIVE POLLING — check localStorage for new
+       orders and service requests from the menu page
+    ══════════════════════════════════════════ */
+    let lastCount = orders.length;
+    let lastServiceCount = serviceCalls.length;
+    function pollGuestSide() {
+      const fresh = loadOrders();
+      // Compare content, not just length: with Live Sync another tablet may have changed an order's status.
+      if (JSON.stringify(fresh) !== JSON.stringify(orders)) {
+        const newOnes = fresh.filter(f => !orders.find(o => o.id === f.id));
+        newOnes.forEach(o => showToast(t('toastNewOrder')(o.orderNum, o.customerName), '#60A5FA'));
+        orders = fresh;
+        lastCount = orders.length;
+        render();
+      }
+
+      const freshCalls = loadServiceCalls();
+      if (JSON.stringify(freshCalls) !== JSON.stringify(serviceCalls)) {
+        const newCalls = freshCalls.filter(f => !serviceCalls.find(c => c.id === f.id));
+        newCalls.forEach(c => {
+          showToast(t('toastServiceCall')(c.table || t('unspecifiedTable'), displayReason(c.reason)), '#F59E0B');
+          playServiceChime();
+        });
+        serviceCalls = freshCalls;
+        lastServiceCount = serviceCalls.length;
+        if (servicePanel.classList.contains('open')) renderServicePanel();
+        else updateServiceBell();
+      }
+      // refresh elapsed times every 30s
+    }
+    setInterval(pollGuestSide, 5000);
+
+    // Live Sync: other devices' changes arrive here the moment they happen.
+    window.addEventListener('idealsync:update', e => {
+      const keys = (e.detail && e.detail.keys) || [];
+      if (keys.some(k => k === 'soreal_kitchen_orders' || k === 'soreal_service_calls')) pollGuestSide();
+      if (keys.some(k => /^soreal_(table_|wait_time|stripe|sms|todays)/.test(k))) renderTablesPanel();
+      if (keys.includes('soreal_waitlist')) renderWaitlistPanel();
+    });
+
+    setInterval(() => {
+      render();
+      if (servicePanel.classList.contains('open')) renderServicePanel();
+    }, 30000);
+
+    /* ══════════════════════════════════════════
+       DEMO SEED DATA
+    ══════════════════════════════════════════ */
+    const DEMO_ITEMS = [
+      ['Taro Ice Cream','Mochi Trio'],
+      ['Black Sesame Latte','Burnt Basque Cheesecake'],
+      ['Yuzu Cold Brew','Matcha Hojicha Split'],
+      ['Smoked Salmon Bagel'],
+      ['Shakshuka Verde','Miso Roasted Salmon'],
+    ];
+    // Other venues: demo tickets use that venue's own dishes.
+    if (window.VENUE && window.VENUE.id !== 'ideal') {
+      const names = window.VENUE.items.map(i => i.name.en);
+      DEMO_ITEMS.length = 0;
+      for (let k = 0; k < 5; k++) DEMO_ITEMS.push([names[(k * 3) % names.length], names[(k * 3 + 1) % names.length]].slice(0, k % 2 ? 1 : 2));
+    }
+    const DEMO_NAMES  = ['Alex M.','Jordan T.','Sam R.','Chris L.','Morgan K.'];
+    const DEMO_TYPES  = ['dine-in','dine-in','takeout','delivery','dine-in'];
+    const DEMO_TABLES = ['Table 3','Table 7','','','Table 1'];
+    let demoIdx = 0;
+
+    document.getElementById('seedBtn').addEventListener('click', () => {
+      const i = demoIdx % DEMO_ITEMS.length;
+      const orderNum = '#' + (1000 + Math.floor(Math.random() * 9000));
+      const newOrder = {
+        id:           'ord_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        orderNum,
+        status:       'placed',
+        placedAt:     Date.now(),
+        customerName: DEMO_NAMES[i],
+        phone:        '(555) 000-' + String(1000 + Math.floor(Math.random()*9000)),
+        orderType:    DEMO_TYPES[i],
+        table:        DEMO_TABLES[i],
+        notes:        i === 1 ? 'No nuts please' : '',
+        items:        DEMO_ITEMS[i].map(name => ({ name, qty: Math.random() > 0.5 ? 2 : 1 })),
+        checkedItems: {},
+        total:        (Math.random() * 30 + 8).toFixed(2),
+      };
+      orders.push(newOrder);
+      saveOrders(orders);
+      lastCount = orders.length;
+      showToast(t('toastDemoAdded')(orderNum), '#60A5FA');
+      render();
+      demoIdx++;
+    });
+
+    /* ══════════════════════════════════════════
+       KITCHEN HOME + SIGN-IN
+       After a staff PIN (the same PINs as the POS) the kitchen opens on a home
+       screen with a tile for each section. Closing a section opens from home
+       goes back to home; "⌂ Home" on the order board returns there too.
+       No PIN is asked when the venue file says "kitchenPin": false, when Live
+       Sync is off (this device only), or when the server has no POS turned on.
+    ══════════════════════════════════════════ */
+    const KH_T = {
+      en: { home:'Home', signOut:'Sign out', kitchen:'Kitchen', pick:'Pick what you want to work on.',
+            pinSub:'Enter your staff PIN', wrong:'Wrong PIN.', driver:'Drivers use the delivery screen.', offline:'Can’t reach the server to check the PIN.', retry:'Try again',
+            noPin:'No PIN needed on this screen.', signedIn:n => `Signed in: ${n}`,
+            orders:'Order board', ordersSub:'Tickets from the kiosk, online and the POS', waiting:'new', prep:'preparing', ready:'ready',
+            service:'Service requests', serviceSub:'Guests calling for help', waitlist:'Waitlist', waitlistSub:'Guests waiting for a table',
+            tables:'Tables & settings', tablesSub:'Tables, wait time, payments, texts and today’s specials',
+            menu:'Menu', menuSub:'Dishes, prices and sold out', res:'Reservations', resSub:'Bookings for today and ahead',
+            noSync:'This screen isn\u2019t connected to the server with a sync key, so Promotions, Guests, Reservations and menu editing are hidden. Open it once with the &sync=\u2026&key=\u2026 address.',
+            keyBad:'The server turned down this screen\u2019s sync key (it may have been changed). Reconnect with the new key to see Guests and menu editing.',
+            noServer:'Can\u2019t reach the server right now. Some sections are hidden and will come back once it answers.',
+                        promos:'Promotions', promosSub:'Deals shown on the home page', guests:'Guests', guestsSub:'Celebrations, events and sign-ups' },
+      es: { home:'Inicio', signOut:'Salir', kitchen:'Cocina', pick:'Elige en qué quieres trabajar.',
+            pinSub:'Ingresa tu PIN de personal', wrong:'PIN incorrecto.', driver:'Los repartidores usan la pantalla de entregas.', offline:'No se puede conectar al servidor para verificar el PIN.', retry:'Reintentar',
+            noPin:'Esta pantalla no necesita PIN.', signedIn:n => `Sesión: ${n}`,
+            orders:'Pedidos', ordersSub:'Pedidos del kiosco, en línea y del POS', waiting:'nuevos', prep:'en preparación', ready:'listos',
+            service:'Solicitudes de servicio', serviceSub:'Clientes que piden ayuda', waitlist:'Lista de espera', waitlistSub:'Clientes esperando mesa',
+            tables:'Mesas y ajustes', tablesSub:'Mesas, tiempo de espera, pagos, mensajes y especiales del día',
+            menu:'Menú', menuSub:'Platillos, precios y agotados', res:'Reservaciones', resSub:'Reservas de hoy y próximas',
+            noSync:'Esta pantalla no está conectada al servidor con una clave de sincronización, así que Promociones, Invitados, Reservaciones y la edición del menú están ocultos. Ábrela una vez con la dirección &sync=\u2026&key=\u2026.',
+            keyBad:'El servidor rechazó la clave de sincronización de esta pantalla (puede haber cambiado). Vuelve a conectar con la clave nueva para ver Invitados y la edición del menú.',
+            noServer:'No se puede conectar al servidor ahora. Algunas secciones están ocultas y volverán cuando responda.',
+                        promos:'Promociones', promosSub:'Ofertas en la página de inicio', guests:'Invitados', guestsSub:'Celebraciones, eventos y registros' },
+    };
+    const kt = (k, ...a) => { const v = KH_T[currentLang][k] !== undefined ? KH_T[currentLang][k] : KH_T.en[k]; return typeof v === 'function' ? v(...a) : v; };
+    const khEl = id => document.getElementById(id);
+    // Tiles: btn = the existing top-bar button that opens the section; count = its badge.
+    const KH_TILES = [
+      { id:'service',  ic:'🔔', btn:'serviceBellBtn',    count:'serviceBellCount' },
+      { id:'waitlist', ic:'🙋', btn:'waitlistPanelBtn',  count:'waitlistPanelBtnCount' },
+      { id:'res',      ic:'📅', btn:'resPanelBtn',       count:'resPanelBtnCount' },
+      { id:'menu',     ic:'📋', btn:'menuEditBtn' },
+      { id:'tables',   ic:'🪑', btn:'tablesBtn' },
+      { id:'promos',   ic:'📣', btn:'promoPanelBtn' },
+      { id:'guests',   ic:'🎉', btn:'guestPanelBtn',     count:'guestCount' },
+    ];
+    let khUser = null, khPin = '', khFromHome = null;
+    try { khUser = JSON.parse(sessionStorage.getItem('kitchen_staff') || 'null'); } catch (e) {}
+    const khNum = id => { const e = khEl(id); if (!e || e.hidden || e.style.display === 'none') return 0; const n = parseInt(e.textContent, 10); return n > 0 ? n : 0; };
+    const khShown = id => { const b = khEl(id); return !!b && b.style.display !== 'none'; };
+
+    function khRenderHome() {
+      const placed = khNum('statPlaced'), prep = khNum('statPrep'), ready = khNum('statReady');
+      if (!KH_LOGO) khEl('khHello').textContent = khVenueName() || kt('kitchen');
+      khEl('khHelloSub').textContent = kt('pick');
+      const note = !menuConn() ? kt('noSync') : window.khKeyBad ? kt('keyBad') : window.khServerOk === false ? kt('noServer') : '';
+      khEl('khNote').hidden = !note; if (khEl('khNote').textContent !== note) khEl('khNote').textContent = note;
+      khEl('khWho').textContent = khUser && khUser.name ? kt('signedIn', khUser.name) : '';
+      khEl('khOut').hidden = !(khUser && khUser.name);
+      let h = `<button class="kh-tile main${placed ? ' alert' : ''}" data-kh="orders"><span class="kh-ic">🍳</span><span class="kh-txt"><b>${esc(kt('orders'))}</b><small>${esc(kt('ordersSub'))}</small></span>
+        <span class="kh-stats"><span class="new"><b>${placed}</b>${esc(kt('waiting'))}</span><span><b>${prep}</b>${esc(kt('prep'))}</span><span><b>${ready}</b>${esc(kt('ready'))}</span></span></button>`;
+      KH_TILES.forEach(tl => {
+        if (!khShown(tl.btn)) return;
+        const n = tl.count ? khNum(tl.count) : 0;
+        h += `<button class="kh-tile${n ? ' alert' : ''}" data-kh="${tl.id}">${n ? `<span class="kh-badge">${n}</span>` : ''}<span class="kh-ic">${tl.ic}</span><b>${esc(kt(tl.id))}</b><small>${esc(kt(tl.id + 'Sub'))}</small></button>`;
+      });
+      if (khEl('khGrid').innerHTML !== h) khEl('khGrid').innerHTML = h;
+    }
+    function khShowHome() { khEl('khLogin').hidden = true; khEl('khHome').hidden = false; khFromHome = null; khRenderHome(); }
+    function khShowBoard() { khEl('khHome').hidden = true; }
+    khEl('khGrid').addEventListener('click', e => {
+      const b = e.target.closest('[data-kh]'); if (!b) return;
+      const id = b.dataset.kh; khShowBoard();
+      if (id === 'orders') return;
+      const tl = KH_TILES.find(x => x.id === id); if (!tl) return;
+      khEl(tl.btn).click();
+      // Remember which panel opened, so closing it brings staff back home.
+      setTimeout(() => { khFromHome = document.querySelector('.service-panel.open'); }, 0);
+    });
+    new MutationObserver(() => {
+      if (khFromHome && !khFromHome.classList.contains('open')) { khFromHome = null; khShowHome(); }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    khEl('khHomeBtn').addEventListener('click', khShowHome);
+    setInterval(() => {
+      if (!khEl('khHome').hidden) { khRenderHome(); khEl('khClock').textContent = khEl('clock').textContent; }
+    }, 1000);
+
+    /* sign-in */
+    (function () { khEl('khPad').innerHTML = ['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k => `<button data-k="${k}">${k}</button>`).join(''); })();
+    function khDots() { khEl('khDots').innerHTML = Array.from({ length: Math.max(4, khPin.length) }, (_, i) => `<i class="${i < khPin.length ? 'on' : ''}"></i>`).join(''); }
+    function khSync() { const s = window.IdealSync; return (s && s.enabled && s.url) ? s.url : null; }
+    khEl('khPad').addEventListener('click', e => {
+      const k = e.target.closest('button'); if (!k) return; const v = k.dataset.k;
+      if (v === 'C') khPin = ''; else if (v === '⌫') khPin = khPin.slice(0, -1); else if (khPin.length < 8) khPin += v;
+      khDots(); khEl('khErr').textContent = '';
+      if (khPin.length >= 4 && v !== 'C' && v !== '⌫') { clearTimeout(khDots.h); khDots.h = setTimeout(khSubmit, 450); }
+    });
+    async function khSubmit() {
+      const pin = khPin, url = khSync(); if (pin.length < 4 || !url) return;
+      try {
+        const r = await fetch(url + '/pos/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+        const j = await r.json().catch(() => ({}));
+        khPin = ''; khDots();
+        if (!r.ok) { khEl('khErr').textContent = r.status === 401 ? kt('wrong') : (j.message || j.error || ('Error ' + r.status)); return; }
+        // The PIN only unlocks this screen: end the POS session right away.
+        fetch(url + '/pos/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + j.token } }).catch(() => {});
+        if (j.user && j.user.role === 'driver') { khEl('khErr').textContent = kt('driver'); return; }
+        khUser = { name: j.user.name, role: j.user.role };
+        try { sessionStorage.setItem('kitchen_staff', JSON.stringify(khUser)); } catch (e) {}
+        khShowHome();
+      } catch (e) { khPin = ''; khDots(); khEl('khErr').textContent = kt('offline'); }
+    }
+    function khSignOut() {
+      khUser = null; try { sessionStorage.removeItem('kitchen_staff'); } catch (e) {}
+      document.querySelectorAll('.service-panel.open').forEach(pn => { const c = pn.querySelector('.service-panel-close'); if (c) c.click(); });
+      khFromHome = null; khEl('khHome').hidden = true; khStart();
+    }
+    khEl('khOut').addEventListener('click', khSignOut);
+    function khToggleLang() { khEl('langToggle').click(); }
+    khEl('khLang').addEventListener('click', khToggleLang); khEl('khLoginLang').addEventListener('click', khToggleLang);
+    khEl('khRetry').addEventListener('click', () => khStart());
+    function khApplyLang() {
+      khEl('khHomeBtnTxt').textContent = kt('home'); khEl('khOut').textContent = kt('signOut');
+      khEl('khLang').textContent = khEl('khLoginLang').textContent = currentLang === 'es' ? 'English' : 'Español';
+      khEl('khLoginSub').textContent = kt('pinSub'); khEl('khRetry').textContent = kt('retry');
+      if (!khEl('khHome').hidden) khRenderHome();
+    }
+    // Decide whether this screen needs a PIN, then show sign-in or home.
+    async function khStart() {
+      const url = khSync();
+      const pinWanted = !(window.VENUE && window.VENUE.kitchenPin === false) && !!url;
+      if (!pinWanted || khUser) return khShowHome();
+      khEl('khLogin').hidden = false; khEl('khRetry').hidden = true; khEl('khErr').textContent = ''; khPin = ''; khDots();
+      try {
+        const r = await fetch(url + '/health'); const j = await r.json();
+        if (!j.posConfigured) { khUser = { name: '', role: 'nopin' }; return khShowHome(); }   // no POS on the server: no PINs to check
+      } catch (e) { khEl('khErr').textContent = kt('offline'); khEl('khRetry').hidden = false; }
+    }
+    // Venue logo for dark screens ("logoLight" in the venue's "home" settings) on the sign-in card and the
+    // home screen; venues without one show their name instead.
+    function khVenueName() { const v = window.VENUE || {}; return (v.brand && v.brand.name) || v.name || ''; }
+    const KH_LOGO = (window.VENUE && VENUE.home && VENUE.home.logoLight) || '';
+    (function khLogo() {
+      if (!KH_LOGO) return;
+      // The logo takes the place of the name in the top-left corner of every kitchen screen.
+      document.querySelectorAll('.kitchen-logo').forEach(el => {
+        el.removeAttribute('data-brand'); el.textContent = '';
+        const im = new Image(); im.className = 'kh-top-logo'; im.src = KH_LOGO; im.alt = khVenueName(); el.appendChild(im);
+      });
+      khEl('khHello').hidden = true;
+      // On the sign-in screen the logo goes on the PIN card instead, so it isn't shown twice.
+      const h2 = document.querySelector('.kh-card h2');
+      if (h2) { const im = new Image(); im.className = 'kh-card-logo'; im.src = KH_LOGO; im.alt = khVenueName(); h2.replaceWith(im); }
+      const tl = document.querySelector('#khLogin .kh-top .kitchen-logo'); if (tl) tl.style.visibility = 'hidden';
+    })();
+    khStart();
+
+    /* ══════════════════════════════════════════
+       INIT
+    ══════════════════════════════════════════ */
+    applyLanguage();
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Holiday croffle">
+  <!-- croffle: crescent of pressed croissant with a waffle grid -->
+  <path d="M14 86c4-20 22-34 50-36 28-2 46 10 52 30 2 8-4 14-12 12-10-3-20-6-40-6s-30 4-40 7c-8 2-12-1-10-7z" fill="#D9932F"/>
+  <path d="M18 85c5-16 21-27 46-29 24-1 40 8 46 24 1 5-3 8-8 7-11-3-21-6-38-6-18 0-29 3-39 6-5 1-8 0-7-2z" fill="#EDAE45"/>
+  <g stroke="#C27A1E" stroke-width="3" stroke-linecap="round" fill="none" opacity=".85">
+    <path d="M34 66l10 18M50 60l8 21M66 58l5 22M82 60l2 21M97 66l-2 18"/>
+    <path d="M24 78c14-6 30-9 42-9s28 3 40 8M30 68c11-5 24-7 35-7s25 2 36 7"/>
+  </g>
+  <!-- scoop -->
+  <path d="M42 54c0-15 10-24 22-24s22 9 22 24c0 3-2 5-5 5H47c-3 0-5-2-5-5z" fill="#FFF6E6"/>
+  <path d="M42 54c4 4 8 2 11 5 3-3 7-1 11-4 4 3 8 1 11 4 3-3 7-1 11-5" fill="#FFF6E6" stroke="#EADBC2" stroke-width="2" stroke-linejoin="round"/>
+  <!-- festive sprinkles -->
+  <g stroke-width="3" stroke-linecap="round">
+    <path d="M54 40l4-2" stroke="#C8344A"/><path d="M70 37l3 3" stroke="#2F8F4E"/><path d="M62 47l4 1" stroke="#2F8F4E"/>
+    <path d="M76 47l2-3" stroke="#C8344A"/><path d="M50 50l3 1" stroke="#C8344A"/>
+  </g>
+  <!-- holly -->
+  <path d="M64 28c-6-8-16-8-20-4 6 0 6 5 12 6-4 2-3 6 2 6 2-3 4-6 6-8z" fill="#2F8F4E"/>
+  <path d="M64 28c6-8 16-8 20-4-6 0-6 5-12 6 4 2 3 6-2 6-2-3-4-6-6-8z" fill="#3BA55C"/>
+  <circle cx="60" cy="29" r="4.5" fill="#C8344A"/><circle cx="68" cy="29" r="4.5" fill="#D8414F"/><circle cx="64" cy="24" r="4.5" fill="#B82B3F"/>
+  <circle cx="62.5" cy="22.5" r="1.4" fill="#fff" opacity=".7"/>
+</svg>

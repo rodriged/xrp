@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Holiday brownie">
+  <!-- brownie block -->
+  <path d="M20 66l44-16 44 16-44 18z" fill="#6B3E23"/>
+  <path d="M20 66v24l44 18V84z" fill="#4A2814"/>
+  <path d="M108 66v24L64 108V84z" fill="#5A321B"/>
+  <path d="M30 67l10-3M50 60l9 3M70 59l10 3M86 66l-9 3M45 74l10 2" stroke="#8A5634" stroke-width="3" stroke-linecap="round"/>
+  <!-- scoop -->
+  <path d="M44 58c0-14 9-22 20-22s20 8 20 22c0 3-2 5-5 5H49c-3 0-5-2-5-5z" fill="#FFF6E6"/>
+  <path d="M44 58c4 4 7 2 10 5 3-3 7-1 10-4 3 3 7 1 10 4 3-3 7-1 10-5" fill="#FFF6E6" stroke="#EADBC2" stroke-width="2" stroke-linejoin="round"/>
+  <!-- fudge drip -->
+  <path d="M50 44c6-4 22-4 28 0-2 4-4 4-6 2-1 5-4 5-5 1-2 4-5 4-6 0-2 3-5 3-6-1-2 2-4 1-5-2z" fill="#5B2F17"/>
+  <!-- holly -->
+  <path d="M64 34c-6-8-16-8-20-4 6 0 6 5 12 6-4 2-3 6 2 6 2-3 4-6 6-8z" fill="#2F8F4E"/>
+  <path d="M64 34c6-8 16-8 20-4-6 0-6 5-12 6 4 2 3 6-2 6-2-3-4-6-6-8z" fill="#3BA55C"/>
+  <circle cx="60" cy="35" r="4.5" fill="#C8344A"/><circle cx="68" cy="35" r="4.5" fill="#D8414F"/><circle cx="64" cy="30" r="4.5" fill="#B82B3F"/>
+  <circle cx="62.5" cy="28.5" r="1.4" fill="#fff" opacity=".7"/>
+</svg>

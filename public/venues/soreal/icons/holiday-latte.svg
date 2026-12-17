@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Holiday latte">
+  <!-- sparkles -->
+  <g fill="#F2C14E"><path d="M18 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M108 22l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/><path d="M104 66l1.5 3.5 3.5 1.5-3.5 1.5-1.5 3.5-1.5-3.5-3.5-1.5 3.5-1.5z"/></g>
+  <!-- whipped cream -->
+  <g fill="#FFFDF6" stroke="#EADFD2" stroke-width="2">
+    <circle cx="48" cy="38" r="11"/><circle cx="80" cy="38" r="11"/><circle cx="64" cy="32" r="13"/><circle cx="64" cy="20" r="8"/>
+  </g>
+  <!-- caramel drizzle + cinnamon -->
+  <path d="M44 34c6 3 10-4 16-1s10-3 16 0 8-2 10 0" fill="none" stroke="#C9843A" stroke-width="2.5" stroke-linecap="round"/>
+  <g fill="#9A5A2A"><circle cx="58" cy="24" r="1.4"/><circle cx="68" cy="27" r="1.4"/><circle cx="52" cy="38" r="1.2"/><circle cx="76" cy="36" r="1.2"/></g>
+  <!-- lid -->
+  <path d="M34 46h60l-2 8H36z" fill="#F7F1EA" stroke="#E3D7CB" stroke-width="2" stroke-linejoin="round"/>
+  <!-- red holiday cup -->
+  <path d="M37 54h54l-7 56c-.5 4-3.5 6-7.5 6h-25c-4 0-7-2-7.5-6z" fill="#C8323F"/>
+  <path d="M37 54h54l-7 56c-.5 4-3.5 6-7.5 6h-25c-4 0-7-2-7.5-6z" fill="none" stroke="#A3242F" stroke-width="2" stroke-linejoin="round"/>
+  <!-- cup sleeve -->
+  <path d="M40 74h48l-2.2 18H42.2z" fill="#F4E6D3" stroke="#D9C3A6" stroke-width="2" stroke-linejoin="round"/>
+  <!-- holly on sleeve -->
+  <path d="M56 83c-6-6-12-2-14-1 5 1 6 5 9 6 2-2 4-3 5-5z" fill="#2E7D4F"/>
+  <path d="M72 83c6-6 12-2 14-1-5 1-6 5-9 6-2-2-4-3-5-5z" fill="#2E7D4F"/>
+  <g fill="#D8283A"><circle cx="61" cy="82" r="3.4"/><circle cx="67" cy="82" r="3.4"/><circle cx="64" cy="87" r="3.4"/></g>
+  <!-- snowflake dots on cup -->
+  <g fill="#FFFFFF" opacity=".85"><circle cx="50" cy="64" r="2"/><circle cx="64" cy="61" r="2"/><circle cx="78" cy="64" r="2"/><circle cx="56" cy="102" r="2"/><circle cx="72" cy="102" r="2"/></g>
+</svg>

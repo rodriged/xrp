@@ -1,0 +1,40 @@
+# Environment configurations
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Dependencies
+node_modules/
+
+# Restaurant operational data
+server/data/
+server/data-*/
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs and backups
+*.log
+*.bak
+*.backup
+*.tgz
+*.zip
+backups/
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Development tools
+.vscode/
+.idea/
