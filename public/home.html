@@ -237,6 +237,7 @@
 
   /* Where the café's server is: ?api= → Live Sync setting on this device → the venue file → this site. */
   const API = (() => {
+    if (window.XRP_STAGE) return location.origin;
     try { const a = new URLSearchParams(location.search).get('api'); if (a) return a === 'same' ? location.origin : a.replace(/\/+$/, ''); } catch (e) {}
     if (window.IdealSync && window.IdealSync.url) return window.IdealSync.url;
     if (V && V.api) return V.api.replace(/\/+$/, '');

@@ -2360,6 +2360,7 @@ var qrcode = function() {
   try { if ((navigator.language || '').slice(0, 2) === 'es') lang = 'es'; if (localStorage.getItem('ideal_qr_lang')) lang = localStorage.getItem('ideal_qr_lang'); } catch (e) {}
   var base = $('base');
   try { base.value = localStorage.getItem('ideal_qr_base') || ''; $('count').value = localStorage.getItem('ideal_qr_count') || '10'; } catch (e) {}
+  if (window.XRP_STAGE) { base.value = location.origin + "/kiosk.html"; base.readOnly = true; }
   if (!base.value) base.value = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'kiosk.html';
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   function qrSvg(text) { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }

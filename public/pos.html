@@ -335,8 +335,8 @@ function applyStatic() {
 /* ═══════════ API ═══════════ */
 const qs = new URLSearchParams(location.search);
 // ?api=https://your-server  is remembered on this device. ?api=off forgets it (the page then uses its own address).
-if (qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
-const API = (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
+if (!window.XRP_STAGE && qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
+const API = window.XRP_STAGE ? location.origin + "/pos" : (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
 const S = { token: null, user: null, cfg: {}, stock: {}, menu: null, tabs: [], cur: null, cat: 'all', q: '', filter: 'open', person: '' };
 try { S.token = sessionStorage.getItem('ideal_pos_token'); } catch (e) {}
 

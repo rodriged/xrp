@@ -1518,7 +1518,9 @@
     const STRIPE_ENABLED_KEY = 'soreal_stripe_enabled';
     const stripeToggleBtn = document.getElementById('stripeToggleBtn');
 
+    if (window.XRP_STAGE) stripeToggleBtn.disabled = true;
     function loadStripeEnabled() {
+      if (window.XRP_STAGE) return false;
       // Mirrors kiosk.html's isStripeEnabled(): unset means "off" by
       // default, matching that page's own fallback.
       return localStorage.getItem(STRIPE_ENABLED_KEY) === 'true';
@@ -1540,7 +1542,7 @@
        Off by default, same pattern as Stripe. Real sending happens via
        server.js's /send-sms endpoint (Twilio) — this page never talks
        to Twilio directly. */
-    const SERVER = 'http://localhost:3001'; // your server.js URL, matches kiosk.html
+    const SERVER = window.XRP_STAGE ? location.origin : 'http://localhost:3001'; // your server.js URL, matches kiosk.html
     const SMS_ENABLED_KEY = 'soreal_sms_enabled';
     const smsToggleBtn = document.getElementById('smsToggleBtn');
 
@@ -2450,6 +2452,7 @@
     }
     function khSignOut() {
       khUser = null; try { sessionStorage.removeItem('kitchen_staff'); } catch (e) {}
+      if (window.XRP_STAGE) { sessionStorage.removeItem('ideal_stage_staff'); location.reload(); return; }
       document.querySelectorAll('.service-panel.open').forEach(pn => { const c = pn.querySelector('.service-panel-close'); if (c) c.click(); });
       khFromHome = null; khEl('khHome').hidden = true; khStart();
     }

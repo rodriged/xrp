@@ -229,6 +229,10 @@ function mountSync(app, options = {}) {
     const ctx = resolve(req, res); if (!ctx) return;
     if (!ctx.staff && !guestRateOk(req.ip)) return res.status(429).json({ error: 'Too many requests' });
     const ops = Array.isArray(req.body && req.body.ops) ? req.body.ops.slice(0, 20) : [];
+    if (options.counterOnly && !ctx.staff && ops.some(op =>
+      op?.key === 'soreal_kitchen_orders' && Array.isArray(op.upsert) &&
+      op.upsert.some(item => item?.payment !== 'pay-at-counter' || item.paid !== false)))
+      return res.status(400).json({error:'Staging accepts unpaid counter orders only'});
     const touched = new Set(), rejected = [];
     ops.forEach(op => {
       const r = applyOp(ctx.v, op, ctx.staff);

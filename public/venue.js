@@ -43,13 +43,20 @@
   try { ls = window.localStorage; ls.getItem('x'); } catch (e) { ls = null; }
   var known = function (v) { return VENUES.indexOf(v) !== -1 ? v : null; };
 
-  var id = null;
-  try { id = known(new URLSearchParams(location.search).get('venue')); } catch (e) {}
+  var id = window.XRP_STAGE || null;
+  if (!id) try { id = known(new URLSearchParams(location.search).get('venue')); } catch (e) {}
   if (id && ls) try { ls.setItem(CHOICE_KEY, id); } catch (e) {}
   if (!id) id = known(String(location.hostname).split('.')[0].toLowerCase());
   if (!id && ls) try { id = known(ls.getItem(CHOICE_KEY)); } catch (e) {}
   if (!id) id = DEFAULT_VENUE;
   window.VENUE_ID = id;
+  if (window.XRP_STAGE) window.addEventListener('DOMContentLoaded', function () {
+    document.title = '[STAGING] ' + document.title;
+    var note = document.createElement('div');
+    note.textContent = 'XRP STAGING / PRUEBAS — ' + id + ' — Test data only / Solo datos de prueba';
+    note.style.cssText = 'position:fixed;bottom:0;left:0;z-index:999999;background:#652500;color:white;font:12px sans-serif;padding:3px;pointer-events:none';
+    document.body.appendChild(note);
+  });
 
   /* Keep each venue's saved data apart when several venues share one web address.
      The pages store everything under keys starting soreal_ or ideal_. For every venue

@@ -60,8 +60,8 @@ const t = (k, ...a) => { const v = I18N[lang][k] !== undefined ? I18N[lang][k] :
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 const qs = new URLSearchParams(location.search);
-if (qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
-const API = (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
+if (!window.XRP_STAGE && qs.get('api')) { try { qs.get('api') === 'off' ? localStorage.removeItem('ideal_pos_api') : localStorage.setItem('ideal_pos_api', qs.get('api').replace(/\/+$/, '')); } catch (e) {} }
+const API = window.XRP_STAGE ? location.origin + "/pos" : (function () { let s = null; try { s = localStorage.getItem('ideal_pos_api'); } catch (e) {} return (s || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:3001')) + '/pos'; })();
 let token = null, me = null, orders = [], timer = null, pin = '', busy = false, lastOk = null, offline = false;
 try { token = sessionStorage.getItem('ideal_driver_token'); } catch (e) {}
 

@@ -3429,7 +3429,7 @@
     const ENABLE_STRIPE_PAYMENTS = false;
     const STRIPE_PK = 'pk_test_YOUR_PUBLISHABLE_KEY_HERE';
     // Payments, coupons and the live menu talk to this server. With Live Sync on it is the same address as the sync server.
-    const SERVER    = (window.IdealSync && window.IdealSync.url) || 'http://localhost:3001';  // or set your server.js URL here
+    const SERVER    = window.XRP_STAGE ? location.origin : (window.IdealSync && window.IdealSync.url) || 'http://localhost:3001';  // or set your server.js URL here
 
     // PayPal Client ID — safe to expose in the browser (unlike a Secret).
     // Get one at https://developer.paypal.com. Leave the placeholder in
@@ -4021,6 +4021,7 @@
     let paypalButtonsRendered = false;
 
     function isStripeEnabled() {
+      if (window.XRP_STAGE) return false;
       const v = localStorage.getItem('soreal_stripe_enabled');
       return v === null ? ENABLE_STRIPE_PAYMENTS : v === 'true';
     }
@@ -4243,6 +4244,7 @@
         return;
       }
       if (!stripe) {
+        if (window.XRP_STAGE) return;
         // Demo mode — no Stripe key configured; skip straight to review
         if (gx.rewardN > 0) { showPayError(t('loyNeedsCard')); return; }       // rewards are only taken for real payments
         if (gift && gx.gift > 0 && !(await redeemGiftNow(true))) return;
@@ -4361,7 +4363,7 @@
     // Fallback used only when PAYPAL_CLIENT_ID above is still the placeholder
     // (demo mode) — keeps the original styled button working as a stand-in.
     document.getElementById('btnPayPal').addEventListener('click', () => {
-      if (PAYPAL_CONFIGURED) return; // real buttons render separately once configured
+      if (window.XRP_STAGE || PAYPAL_CONFIGURED) return; // real buttons render separately once configured
       alert('PayPal demo mode: set PAYPAL_CLIENT_ID and run server.js to enable real PayPal Checkout here.');
       paymentMethod = 'paypal';
       buildReview();
@@ -4454,6 +4456,7 @@
     let pendingOrderNum = '';
 
     function finaliseOrder(method) {
+      if (window.XRP_STAGE && method !== "pay-at-counter") return;
       track('order_placed');
       const orderNum = '#' + (1000 + Math.floor(Math.random() * 9000));
       pendingOrderNum = orderNum;

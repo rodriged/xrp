@@ -22,7 +22,10 @@
    ══════════════════════════════════════════════════════ */
 
 // ENV_FILE picks another settings file, e.g. ENV_FILE=.env.soreal node server.js (one per venue; see README "Venues").
-require('dotenv').config({ path: require('path').resolve(__dirname, process.env.ENV_FILE || '.env') });
+if (process.env.XRP_MODE && !['local','staging'].includes(process.env.XRP_MODE))
+  throw new Error('XRP_MODE must be local or staging');
+const stage = process.env.XRP_MODE === 'staging' ? require('./cloud').prepare(process.env) : null;
+if (!stage) require('dotenv').config({ path: require('path').resolve(__dirname, process.env.ENV_FILE || '.env') });
 const express = require('express');
 const cors = require('cors');
 const Stripe = require('stripe');
@@ -41,7 +44,7 @@ const crypto = require('crypto');
 const app = express();
 // Behind a reverse proxy (nginx/Caddy), set TRUST_PROXY=1 so each guest's real IP is used for rate limits.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
-app.use(cors());
+if (!stage) app.use(cors());
 app.use(express.json());
 
 const PORT = process.env.PORT || 3001;
@@ -659,7 +662,7 @@ app.post('/send-sms', async (req, res) => {
    kitchen tablets. Off unless SYNC_VENUES is set in .env.
    See sync.js and README.md.
    ══════════════════════════════════════════ */
-const sync = mountSync(app, { venues: process.env.SYNC_VENUES, dataFile: dataPath('SYNC_DATA_FILE', 'sync-store.json'),
+const sync = mountSync(app, { counterOnly: !!stage, venues: process.env.SYNC_VENUES, dataFile: dataPath('SYNC_DATA_FILE', 'sync-store.json'),
   onListItem: (key, prev, next) => {
     if (key !== 'soreal_kitchen_orders') return;
     if (invHooks.impl) invHooks.impl.onKitchenOrder(prev, next);
@@ -808,6 +811,22 @@ app.post('/kitchen/orders/:id/uncollect', requireMenuStaff, (req, res) => {
    STATIC_DIR in .env to a folder that holds ONLY public files — never this
    server folder, which contains .env). Handy so guests and staff load the
    pages and the sync API from one address. */
+if (stage) {
+  if (!pos.enabled || !sync.enabled || menuInfo.venue !== stage.venue) throw new Error('Venue startup mismatch');
+  const fs = require('node:fs');
+  const probe = pos.db.prepare('SELECT 1 AS ok');
+  app.use((req,res,next) => { res.set('Cache-Control','no-store'); next(); });
+  app.get('/venue.js', (req,res) => res.type('js').send(stage.script));
+  app.get('/readyz', (req,res) => {
+    try {
+      fs.accessSync(DATA_DIR,fs.constants.W_OK);
+      if (fs.readFileSync(stage.marker,'utf8') === stage.venue && probe.get().ok === 1)
+        return res.json({ok:true,venue:stage.venue,mode:'staging'});
+    } catch { /* report unavailable without exposing paths */ }
+    res.status(503).json({ok:false});
+  });
+  app.get('/', (req,res) => res.redirect('/home.html'));
+}
 if (process.env.STATIC_DIR) {
   const dir = path.resolve(__dirname, process.env.STATIC_DIR);
   if (__dirname === dir || __dirname.startsWith(dir + path.sep)) {
@@ -841,7 +860,7 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
+app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
   console.log(`${VENUE_NAME} payment server running on http://localhost:${PORT}`);
   console.log(`Venue: ${menuInfo.venue} (${menuInfo.items} menu items) · data in ${DATA_DIR}`);
   console.log(`Delivery: ${delivery.enabled ? 'ON (' + (delivery.zones.size ? delivery.zones.size + ' ZIP zone(s)' : 'flat fee') + ')' : 'off'}`);

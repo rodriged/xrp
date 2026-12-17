@@ -55,22 +55,35 @@
   var cfg = null;
   try {
     var params = new URLSearchParams(location.search);
-    if (params.has('sync')) {
-      var s = params.get('sync');
-      if (s === 'off') { rawRemove.call(ls, CFG_KEY); rawRemove.call(ls, SNAP_KEY); }
-      else {
-        var url = (s === 'same' || s === '1' || s === '') ? location.origin : s.replace(/\/+$/, '');
-        rawSet.call(ls, CFG_KEY, J({ url: url, venue: params.get('venue') || 'default', key: params.get('key') || '' }));
-        rawRemove.call(ls, SNAP_KEY);
+    if (window.XRP_STAGE) {
+      // Keep the staff credential on the kitchen screen only. Do not put it in a URL.
+      var kitchen = location.pathname.endsWith('/kitchen.html');
+      var staffKey = kitchen ? sessionStorage.getItem('ideal_stage_staff') : '';
+      if (kitchen && (!staffKey || params.get('setup') === '1')) {
+        staffKey = window.prompt('Staging kitchen staff key') || '';
+        if (staffKey) sessionStorage.setItem('ideal_stage_staff',staffKey);
+        else sessionStorage.removeItem('ideal_stage_staff');
       }
-      ['sync', 'venue', 'key'].forEach(function (p) { params.delete(p); });
-      var q = params.toString();
-      if (window.history && history.replaceState) history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+      cfg = {url:location.origin,venue:window.XRP_STAGE,key:staffKey || ''};
+    } else {
+      if (params.has('sync')) {
+        var s = params.get('sync');
+        if (s === 'off') { rawRemove.call(ls, CFG_KEY); rawRemove.call(ls, SNAP_KEY); }
+        else {
+          var url = (s === 'same' || s === '1' || s === '') ? location.origin : s.replace(/\/+$/, '');
+          rawSet.call(ls, CFG_KEY, J({ url: url, venue: params.get('venue') || 'default', key: params.get('key') || '' }));
+          rawRemove.call(ls, SNAP_KEY);
+        }
+        ['sync', 'venue', 'key'].forEach(function (p) { params.delete(p); });
+        var q = params.toString();
+        if (window.history && history.replaceState) history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+      }
+      var raw = rawGet.call(ls, CFG_KEY);
+      if (raw) cfg = JSON.parse(raw);
     }
-    var raw = rawGet.call(ls, CFG_KEY);
-    if (raw) cfg = JSON.parse(raw);
   } catch (e) { cfg = null; }
 
+  if (window.XRP_STAGE && !cfg) cfg = {url:location.origin,venue:window.XRP_STAGE,key:""};
   // Guest pages (script tag marked data-guest-fallback) that were never connected use the
   // venue's own server address ("api" in the venue file), as a guest: no staff key, nothing saved.
   // So table QR codes and shared links work on any phone. Staff pages still need ?sync=…&key=….
