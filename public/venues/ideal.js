@@ -109,8 +109,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/Mexican-Ice-Cream.mp4",
-   "thumb": "ideal/Mexican-Ice-Cream.jpg",
+   "videoSrc": "public/venues/ideal/Mexican-Ice-Cream.mp4",
+   "thumb": "public/venues/ideal/Mexican-Ice-Cream.jpg",
    "sugar": false,
    "spice": false
   },
@@ -140,8 +140,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/Rasta-Pasta.mp4",
-   "thumb": "ideal/Rasta-Pasta.jpg",
+   "videoSrc": "public/venues/ideal/Rasta-Pasta.mp4",
+   "thumb": "public/venues/ideal/Rasta-Pasta.jpg",
    "sugar": false,
    "spice": true
   },
@@ -171,8 +171,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/black-sesame-latte.mp4",
-   "thumb": "ideal/0.jpg",
+   "videoSrc": "public/venues/ideal/black-sesame-latte.mp4",
+   "thumb": "public/venues/ideal/0.jpg",
    "sugar": true,
    "spice": false
   },
@@ -202,8 +202,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/yuzu-cold-brew.mp4",
-   "thumb": "ideal/2.jpg",
+   "videoSrc": "public/venues/ideal/yuzu-cold-brew.mp4",
+   "thumb": "public/venues/ideal/2.jpg",
    "sugar": true,
    "spice": false
   },
@@ -229,8 +229,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/crispy-tacos.mp4",
-   "thumb": "ideal/1.jpg",
+   "videoSrc": "public/venues/ideal/crispy-tacos.mp4",
+   "thumb": "public/venues/ideal/1.jpg",
    "sugar": false,
    "spice": false
   },
@@ -260,8 +260,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/shakshuka-verde.mp4",
-   "thumb": "ideal/4.jpg",
+   "videoSrc": "public/venues/ideal/shakshuka-verde.mp4",
+   "thumb": "public/venues/ideal/4.jpg",
    "sugar": false,
    "spice": true
   },
@@ -287,8 +287,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/truffle-ricotta-toast.mp4",
-   "thumb": "ideal/3.jpg",
+   "videoSrc": "public/venues/ideal/truffle-ricotta-toast.mp4",
+   "thumb": "public/venues/ideal/3.jpg",
    "sugar": false,
    "spice": false
   },
@@ -318,8 +318,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/burnt-basque-cheesecake.mp4",
-   "thumb": "ideal/5.jpg",
+   "videoSrc": "public/venues/ideal/burnt-basque-cheesecake.mp4",
+   "thumb": "public/venues/ideal/5.jpg",
    "sugar": false,
    "spice": false
   },
@@ -349,8 +349,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/miso-roasted-salmon.mp4",
-   "thumb": "ideal/7.jpg",
+   "videoSrc": "public/venues/ideal/miso-roasted-salmon.mp4",
+   "thumb": "public/venues/ideal/7.jpg",
    "sugar": false,
    "spice": true
   },
@@ -376,8 +376,8 @@ window.VENUE = {
      "cls": ""
     }
    ],
-   "videoSrc": "ideal/match-hojicha-split.mp4",
-   "thumb": "ideal/6.jpg",
+   "videoSrc": "public/venues/ideal/match-hojicha-split.mp4",
+   "thumb": "public/venues/ideal/6.jpg",
    "sugar": false,
    "spice": false
   }
