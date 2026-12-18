@@ -3,7 +3,7 @@ services:
     name: xrp-ideal-preview
     runtime: node
     plan: free
-    autoDeployTrigger: "off"
+    autoDeployTrigger:commit 
     buildCommand: cd server && npm ci --omit=dev
     startCommand: cd server && node preview.cjs
     healthCheckPath: /readyz
