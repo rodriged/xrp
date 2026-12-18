@@ -1136,7 +1136,7 @@ function mountPos(app, opts = {}) {
   }
 
   app.use('/pos', router);
-  console.log(`POS enabled (database: ${dbFile}).`);
+  console.log(process.env.XRP_MODE === 'staging' ? 'POS enabled.' : `POS enabled (database: ${dbFile}).`);
   return { enabled: true, db, kitchenSale, kitchenUndo, ticketToTab, ticketCancelled, savePending, recordOnline, dropPending, listPending, HttpError };
 }
 

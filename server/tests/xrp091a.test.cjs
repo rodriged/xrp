@@ -6,7 +6,7 @@ const {once} = require('node:events');
 const net = require('node:net');
 const fs = require('node:fs');
 const {configure} = require('../preview.cjs');
-const env = {RENDER:'true',POS_MANAGER_PIN:'782651',XRP_KITCHEN_KEY:'a'.repeat(48),XRP_PREVIEW_PASSWORD:'b'.repeat(48)};
+const env = {NODE_ENV:'production',RENDER:'true',POS_MANAGER_PIN:'782651',XRP_KITCHEN_KEY:'a'.repeat(48),XRP_PREVIEW_PASSWORD:'b'.repeat(48)};
 test('preview rejects unsafe settings and creates unique data roots',()=>{
   for (const bad of [{VENUE:'soreal'},{DATA_DIR:'/var/data'},{XRP_MODE:'local'},
       {XRP_KITCHEN_KEY:''},{XRP_PREVIEW_PASSWORD:env.XRP_KITCHEN_KEY}])

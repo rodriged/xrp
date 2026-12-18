@@ -53,6 +53,7 @@ function protect(app, express, stage) {
 
 module.exports = {configure,protect};
 if (require.main === module) {
+  require('./startup.cjs').validateStage({...env, XRP_MODE: env.XRP_MODE ?? 'staging'});
   configure(env);
   console.log('XRP Ideal preview only. All server data resets on restart.');
   require('./server.js');

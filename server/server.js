@@ -21,13 +21,8 @@
                          kiosk.html)
    ══════════════════════════════════════════════════════ */
 
-if (process.env.RENDER === "true" && process.env.XRP_FREE_PREVIEW !== "1")
-  throw new Error("XRP-091A on Render requires node preview.cjs");
-// ENV_FILE picks another settings file, e.g. ENV_FILE=.env.soreal node server.js (one per venue; see README "Venues").
-if (process.env.XRP_MODE && !['local','staging'].includes(process.env.XRP_MODE))
-  throw new Error('XRP_MODE must be local or staging');
-const stage = process.env.XRP_MODE === 'staging' ? require('./cloud').prepare(process.env) : null;
-if (!stage) require('dotenv').config({ path: require('path').resolve(__dirname, process.env.ENV_FILE || '.env') });
+// Resolve the deployment mode before opening stores or loading provider clients.
+const stage = require('./startup.cjs').initialize(process.env);
 const express = require('express');
 const cors = require('cors');
 const Stripe = require('stripe');
@@ -864,6 +859,10 @@ app.get('/health', (req, res) => {
 });
 
 app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
+  if (stage) {
+    console.log('XRP staging listening on port ' + PORT + ' for ' + stage.venue);
+    return;
+  }
   console.log(`${VENUE_NAME} payment server running on http://localhost:${PORT}`);
   console.log(`Venue: ${menuInfo.venue} (${menuInfo.items} menu items) · data in ${DATA_DIR}`);
   console.log(`Delivery: ${delivery.enabled ? 'ON (' + (delivery.zones.size ? delivery.zones.size + ' ZIP zone(s)' : 'flat fee') + ')' : 'off'}`);
