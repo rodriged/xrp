@@ -120,7 +120,7 @@ function setupEmployees({ db, router, wrap, needManager, str, bad, HttpError, au
   /* ── manager: team and profiles ────────────────── */
   function teamList() {
     const nowMs = Date.now();
-    return q("SELECT id,name,role,active FROM users ORDER BY active DESC, id").all().map(u => {
+    return q("SELECT u.id,u.name,COALESCE(p.profile,u.role) AS role,u.active FROM users u LEFT JOIN pos_profiles p ON p.user_id=u.id ORDER BY u.active DESC,u.id").all().map(u => {
       const p = profileOf(u.id), e = openEntry(u.id), b = e ? openBreak(e.id) : null;
       return { ...u, phone: p.phone, email: p.email, title: p.title, hireDate: p.hire_date, payCents: p.pay_cents, notes: p.notes, perms: permsOf(u.id), clockedIn: !!e, since: e ? e.clock_in : null, onBreak: !!b, stale: !!e && nowMs - e.clock_in > staleAfter() };
     });

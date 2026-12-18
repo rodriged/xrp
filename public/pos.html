@@ -133,6 +133,7 @@
   .invoice-doc .tot { margin-left:auto; width:260px; } .invoice-doc .tot div { display:flex; justify-content:space-between; padding:2px 0; } .invoice-doc .tot .g { font-weight:700; font-size:16px; border-top:2px solid #000; margin-top:4px; padding-top:5px; }
   .invoice-doc .stamp { display:inline-block; border:3px solid #1F6B41; color:#1F6B41; font-weight:700; padding:2px 10px; transform:rotate(-6deg); letter-spacing:2px; } .invoice-doc .stamp.void { border-color:#B3261E; color:#B3261E; }
   .invoice-doc .pre { white-space:pre-line; }
+  .waiter-view [data-a]:not([data-a="send"]):not([data-a="edit"]):not([data-a="plus"]):not([data-a="minus"]) { display:none!important; }
 </style>
 </head>
 <body>
@@ -231,7 +232,7 @@ const I18N = {
     rOnline:'Online orders (paid online)', rOnlineSplit:'· card / PayPal / gift card', rKiosk:'Kiosk & QR orders paid at the counter', online:'Online', paypal:'PayPal', srcOnline:'Online', srcKiosk:'Kiosk', fee:'Delivery fee', err_paypal_refund:'Refund PayPal payments in your PayPal dashboard.', err_gift_online:'This gift card part was paid online. Add it back on the card in Gift cards → Adjust.',
     stock:'Stock', stkTitle:'Inventory', stkItems:'Items', stkIngredients:'Ingredients', stkReport:'Report', stkHistory:'History', stkOut:'Sold out', stkLow:'Low', stkOk:'OK', stkUntracked:'Not counted', stkEdit:'Edit', stkTrack:'Count this item', stkCount:'On hand', stkLowAt:'Low-stock level (0 = off)', stkSaveCount:'Save count', stkAdjust:'Change stock', stkReceive:'Received', stkWaste:'Waste', stkCorrection:'Correction (+ or −)', stkAmount:'Amount', stkReason:'Reason', stkApply:'Apply', stkRecipe:'Recipe: ingredients used per item', stkAddIng:'+ Ingredient', stkSaveRecipe:'Save recipe', stkNoIngs:'Add ingredients first, on the Ingredients tab.', stkIngName:'Ingredient', stkUnit:'Unit (g, ml, each)', stkOpening:'Starting amount', stkAddIngBtn:'Add ingredient', stkRemove:'Remove ingredient', stkRemoveAsk:'Remove this ingredient? It is taken out of every recipe. The history is kept.', stkFrom:'From', stkTo:'To', stkShow:'Show', stkCsv:'Download CSV', stkColName:'Name', stkColOn:'On hand', stkColUsed:'Used', stkColIn:'Received', stkColWaste:'Waste', stkColAdj:'Adjusted', stkNone:'Nothing to show.', stkBack:'Back', stkSavedOk:'Saved.', stkOnlyLeft:n=>`${n} left`, stkPick:'Pick…', soldOut:'Sold out', soldOutAdd:'This is sold out. Add it anyway?', kSale:'Sale', kReceive:'Received', kWaste:'Waste', kAdjust:'Correction', kCount:'Count set', kReturn:'Put back',
     err_sold_out:'Sold out.', err_not_tracked:'Turn on counting for this item first.', err_bad_qty:'Enter a whole number.', err_ingredient_exists:'You already have an ingredient with that name.', err_bad_recipe:'Check the recipe: pick each ingredient once, with a whole-number amount.', err_bad_name:'The name cannot contain < or >.', err_bad_range:'Choose a date range.',
-    staffTitle:'Staff', driver:'Driver', drivers:'Delivery drivers', addStaff:'Add staff member', name:'Name', role:'Role', cashier:'Cashier', manager:'Manager', pin:'PIN (4–8 digits)', active:'Active', inactive:'Inactive', deactivate:'Deactivate', activate:'Activate', resetPin:'Reset PIN', newPin:'New PIN',
+    waiter:'Waiter', kitchenRole:'Kitchen', staffTitle:'Staff', driver:'Driver', drivers:'Delivery drivers', addStaff:'Add staff member', name:'Name', role:'Role', cashier:'Cashier', manager:'Manager', pin:'PIN (4–8 digits)', active:'Active', inactive:'Inactive', deactivate:'Deactivate', activate:'Activate', resetPin:'Reset PIN', newPin:'New PIN',
     offline:'Cannot reach the server. Check the connection and try again.', sessionEnded:'Signed out. Please sign in again.', idleOut:'Signed out after a period of no activity.', saved:'Saved.',
     kitchenSent:n=>'Sent to kitchen as '+n, kitchenOffMsg:'The kitchen board is not connected.',
     invoices:'Invoices', invNew:'+ New invoice', invAll:'All', invDraft:'Draft', invOpen:'Open', invOverdue:'Overdue', invPaid:'Paid', invVoid:'Void', invSearch:'Search number or customer', invOutstanding:'Outstanding', invOverdueTotal:'Overdue', invNone:'No invoices here.', invDraftWord:'Draft',
@@ -292,7 +293,7 @@ const I18N = {
     rOnline:'Pedidos en línea (pagados en línea)', rOnlineSplit:'· tarjeta / PayPal / tarjeta de regalo', rKiosk:'Pedidos del kiosco y QR pagados en el mostrador', online:'En línea', paypal:'PayPal', srcOnline:'En línea', srcKiosk:'Kiosco', fee:'Cargo de entrega', err_paypal_refund:'Reembolsa los pagos de PayPal en tu panel de PayPal.', err_gift_online:'Esta parte se pagó en línea con tarjeta de regalo. Devuélvela en Tarjetas de regalo → Ajustar.',
     stock:'Inventario', stkTitle:'Inventario', stkItems:'Productos', stkIngredients:'Ingredientes', stkReport:'Reporte', stkHistory:'Historial', stkOut:'Agotado', stkLow:'Poco', stkOk:'OK', stkUntracked:'Sin conteo', stkEdit:'Editar', stkTrack:'Contar este producto', stkCount:'En existencia', stkLowAt:'Nivel bajo (0 = apagado)', stkSaveCount:'Guardar conteo', stkAdjust:'Cambiar existencias', stkReceive:'Recibido', stkWaste:'Merma', stkCorrection:'Corrección (+ o −)', stkAmount:'Cantidad', stkReason:'Motivo', stkApply:'Aplicar', stkRecipe:'Receta: ingredientes por producto', stkAddIng:'+ Ingrediente', stkSaveRecipe:'Guardar receta', stkNoIngs:'Primero agrega ingredientes en la pestaña Ingredientes.', stkIngName:'Ingrediente', stkUnit:'Unidad (g, ml, pza)', stkOpening:'Cantidad inicial', stkAddIngBtn:'Agregar ingrediente', stkRemove:'Quitar ingrediente', stkRemoveAsk:'¿Quitar este ingrediente? Se elimina de todas las recetas. El historial se conserva.', stkFrom:'Desde', stkTo:'Hasta', stkShow:'Ver', stkCsv:'Descargar CSV', stkColName:'Nombre', stkColOn:'Existencia', stkColUsed:'Usado', stkColIn:'Recibido', stkColWaste:'Merma', stkColAdj:'Ajustado', stkNone:'Nada que mostrar.', stkBack:'Atrás', stkSavedOk:'Guardado.', stkOnlyLeft:n=>`quedan ${n}`, stkPick:'Elegir…', soldOut:'Agotado', soldOutAdd:'Está agotado. ¿Agregarlo de todos modos?', kSale:'Venta', kReceive:'Recibido', kWaste:'Merma', kAdjust:'Corrección', kCount:'Conteo fijado', kReturn:'Devuelto',
     err_sold_out:'Agotado.', err_not_tracked:'Primero activa el conteo de este producto.', err_bad_qty:'Escribe un número entero.', err_ingredient_exists:'Ya tienes un ingrediente con ese nombre.', err_bad_recipe:'Revisa la receta: elige cada ingrediente una vez, con una cantidad entera.', err_bad_name:'El nombre no puede contener < ni >.', err_bad_range:'Elige un rango de fechas.',
-    staffTitle:'Personal', driver:'Repartidor', drivers:'Repartidores', addStaff:'Agregar persona', name:'Nombre', role:'Rol', cashier:'Cajero', manager:'Gerente', pin:'PIN (4–8 dígitos)', active:'Activo', inactive:'Inactivo', deactivate:'Desactivar', activate:'Activar', resetPin:'Cambiar PIN', newPin:'Nuevo PIN',
+    waiter:'Mesero', kitchenRole:'Cocina', staffTitle:'Personal', driver:'Repartidor', drivers:'Repartidores', addStaff:'Agregar persona', name:'Nombre', role:'Rol', cashier:'Cajero', manager:'Gerente', pin:'PIN (4–8 dígitos)', active:'Activo', inactive:'Inactivo', deactivate:'Desactivar', activate:'Activar', resetPin:'Cambiar PIN', newPin:'Nuevo PIN',
     offline:'No se puede conectar con el servidor. Revisa la conexión e inténtalo de nuevo.', sessionEnded:'Sesión cerrada. Inicia sesión de nuevo.', idleOut:'Sesión cerrada por inactividad.', saved:'Guardado.',
     kitchenSent:n=>'Enviado a cocina como '+n, kitchenOffMsg:'La pantalla de cocina no está conectada.',
     invoices:'Facturas', invNew:'+ Nueva factura', invAll:'Todas', invDraft:'Borrador', invOpen:'Abiertas', invOverdue:'Vencidas', invPaid:'Pagadas', invVoid:'Anuladas', invSearch:'Buscar número o cliente', invOutstanding:'Por cobrar', invOverdueTotal:'Vencido', invNone:'No hay facturas aquí.', invDraftWord:'Borrador',
@@ -400,7 +401,7 @@ async function submitPin() {
   if (pin.length < 4) return; const p = pin;
   try {
     const r = await api('POST', '/login', { pin: p });
-    if (r.user && r.user.role === 'driver') { S.token = r.token; try { await api('POST', '/logout'); } catch (e) {} S.token = null; pin = ''; drawDots(); $('loginErr').textContent = t('err_driver_only'); return; }
+    if (r.user && ['driver','kitchen'].includes(r.user.role)) { S.token = r.token; try { await api('POST', '/logout'); } catch (e) {} S.token = null; pin = ''; drawDots(); $('loginErr').textContent = r.user.role==='kitchen' ? t('kitchenRole') : t('err_driver_only'); return; }
     S.token = r.token; S.user = r.user; try { sessionStorage.setItem('ideal_pos_token', r.token); } catch (e) {}
     pin = ''; drawDots(); await enterApp();
   } catch (e) { pin = ''; drawDots(); $('loginErr').textContent = errText(e); }
@@ -419,6 +420,9 @@ setInterval(() => { if (S.token && Date.now() - idleAt > 10 * 60 * 1000) { api('
 
 async function enterApp() {
   const me = await api('GET', '/me'); S.cfg = me; S.user = me.user;
+  const waiter = me.user.role === 'waiter';
+  document.body.classList.toggle('waiter-view',waiter);
+  if (waiter) Object.assign(me,{giftCards:false,invoices:false,loyalty:null,perms:[]});
   S.menu = await api('GET', '/menu');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   posTitle($('hdrTitle'), me.venueName, 'light');
@@ -837,7 +841,7 @@ function emOpen(tab) {
 }
 async function emTeam(body) {
   const { team } = await api('GET', '/emp/team');
-  body.innerHTML = team.map(u => `<div class="line"><div class="top"><span><b>${esc(u.name)}</b> <span class="badge ${u.role === 'manager' ? 'amber' : ''}">${t(u.role)}</span> ${u.active ? '' : `<span class="badge red">${t('inactive')}</span>`} ${u.clockedIn ? `<span class="badge ${u.stale ? 'red' : u.onBreak ? 'amber' : 'green'}">${u.stale ? t('emStStale') : u.onBreak ? t('emStBreak') : t('emStIn', emClock(u.since))}</span>` : ''}</span>
+  body.innerHTML = team.map(u => `<div class="line"><div class="top"><span><b>${esc(u.name)}</b> <span class="badge ${u.role === 'manager' ? 'amber' : ''}">${t(u.role==='kitchen'?'kitchenRole':u.role)}</span> ${u.active ? '' : `<span class="badge red">${t('inactive')}</span>`} ${u.clockedIn ? `<span class="badge ${u.stale ? 'red' : u.onBreak ? 'amber' : 'green'}">${u.stale ? t('emStStale') : u.onBreak ? t('emStBreak') : t('emStIn', emClock(u.since))}</span>` : ''}</span>
       <span class="acts"><button data-eu="${u.id}">${t('emEdit')}</button></span></div><div class="note">${esc([u.title, u.phone, u.email].filter(Boolean).join(' · '))}${u.perms.length ? ' · ' + u.perms.map(p => t(EM_PERM[p])).join(', ') : ''}</div></div>`).join('');
   body.querySelectorAll('[data-eu]').forEach(b => b.onclick = () => emProfile(body, team.find(x => x.id === Number(b.dataset.eu))));
 }
@@ -1149,11 +1153,11 @@ $('btnStaff').onclick = () => guard(async () => {
   const draw = async () => {
     const { users } = await api('GET', '/users');
     let drv = []; if (S.cfg && S.cfg.delivery) { try { drv = (await api('GET', '/drivers')).drivers || []; } catch (e) {} }
-    showModal(`<h3>${t('staffTitle')}</h3>${users.map(u => `<div class="line"><div class="top"><span>${esc(u.name)} <span class="badge ${u.role === 'manager' ? 'amber' : ''}">${t(u.role)}</span> <span class="badge ${u.active ? 'green' : 'red'}">${t(u.active ? 'active' : 'inactive')}</span></span></div>
+    showModal(`<h3>${t('staffTitle')}</h3>${users.map(u => `<div class="line"><div class="top"><span>${esc(u.name)} <span class="badge ${u.role === 'manager' ? 'amber' : ''}">${t(u.role==='kitchen'?'kitchenRole':u.role)}</span> <span class="badge ${u.active ? 'green' : 'red'}">${t(u.active ? 'active' : 'inactive')}</span></span></div>
         <div class="acts"><button data-u="${u.id}" data-act="${u.active ? 'off' : 'on'}">${t(u.active ? 'deactivate' : 'activate')}</button><button data-u="${u.id}" data-act="pin">${t('resetPin')}</button></div></div>`).join('')}
       ${drv.map(u => `<div class="line"><div class="top"><span>${esc(u.name)} <span class="badge">${t('driver')}</span> <span class="badge ${u.active ? 'green' : 'red'}">${t(u.active ? 'active' : 'inactive')}</span></span></div>
         <div class="acts"><button data-d="${u.id}" data-act="${u.active ? 'off' : 'on'}">${t(u.active ? 'deactivate' : 'activate')}</button><button data-d="${u.id}" data-act="pin">${t('resetPin')}</button></div></div>`).join('')}
-      <h3 style="margin-top:16px;font-size:17px">${t('addStaff')}</h3><div class="row"><div><label>${t('name')}</label><input id="suName" maxlength="40"></div><div><label>${t('role')}</label><select id="suRole"><option value="cashier">${t('cashier')}</option><option value="manager">${t('manager')}</option><option value="driver">${t('driver')}</option></select></div></div>
+      <h3 style="margin-top:16px;font-size:17px">${t('addStaff')}</h3><div class="row"><div><label>${t('name')}</label><input id="suName" maxlength="40"></div><div><label>${t('role')}</label><select id="suRole"><option value="cashier">${t('cashier')}</option><option value="waiter">${t('waiter')}</option><option value="kitchen">${t('kitchenRole')}</option><option value="manager">${t('manager')}</option><option value="driver">${t('driver')}</option></select></div></div>
       <label>${t('pin')}</label><input id="suPin" type="password" inputmode="numeric" maxlength="8"><div class="err" id="suErr"></div><div class="actions"><button id="suClose">${t('close')}</button><button class="primary" id="suAdd">${t('add')}</button></div>`);
     $('suClose').onclick = closeModal;
     $('suAdd').onclick = async () => { try { if ($('suRole').value === 'driver' && !(S.cfg && S.cfg.delivery)) { $('suErr').textContent = t('err_delivery_off'); return; } if ($('suRole').value === 'driver') await api('POST', '/drivers', { name: $('suName').value, pin: $('suPin').value }); else await api('POST', '/users', { name: $('suName').value, role: $('suRole').value, pin: $('suPin').value }); toast(t('saved')); draw(); } catch (e) { $('suErr').textContent = errText(e); } };
@@ -1161,7 +1165,8 @@ $('btnStaff').onclick = () => guard(async () => {
       const id = b.dataset.u || b.dataset.d, a = b.dataset.act, base = b.dataset.d ? '/drivers/' : '/users/';
       try {
         if (a === 'pin') { const np = prompt(t('newPin')); if (!np) return; await api('PATCH', base + id, { pin: np }); }
-        else await api('PATCH', base + id, { active: a === 'on' });
+        else if (a==='on') { const np=prompt(t('newPin')); if (!np) return; await api('PATCH',base+id,{active:true,pin:np}); }
+        else await api('PATCH',base+id,{active:false});
         toast(t('saved')); draw();
       } catch (e) { $('suErr').textContent = errText(e); }
     });

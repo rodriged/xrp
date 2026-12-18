@@ -62,7 +62,7 @@ function createDelivery(env = {}) {
 /* ── driver screen support (mounted by pos.js; drivers sign in with their own PIN) ───────── */
 const ORDERS_KEY = 'soreal_kitchen_orders';
 
-function setupDriverRoutes({ db, router, wrap, needManager, str, bad, HttpError, audit, kitchen, hashPin, findUserByPin, sessions }) {
+function setupDriverRoutes({ db, router, wrap, needManager, str, bad, HttpError, audit, kitchen, hashPin, findUserByPin, prepareAccountEdit, revoke }) {
   const q = sql => db.prepare(sql);
   db.exec(`CREATE TABLE IF NOT EXISTS drivers(
     id INTEGER PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)`);
@@ -129,14 +129,9 @@ function setupDriverRoutes({ db, router, wrap, needManager, str, bad, HttpError,
   router.patch('/drivers/:id', wrap((req, res) => {
     needManager(req); const id = Number(req.params.id), b = req.body || {};
     const d = q('SELECT * FROM drivers WHERE id=?').get(id); if (!d) throw new HttpError(404, 'not_found', 'Driver not found');
-    if (b.active === false) { q('UPDATE drivers SET active=0 WHERE id=?').run(id); for (const [tok, se] of sessions) if (se.userId === 'd' + id) sessions.delete(tok); }
-    else if (b.active === true) q('UPDATE drivers SET active=1 WHERE id=?').run(id);
-    if (b.pin !== undefined) {
-      const pin = str(b.pin, 12);
-      if (!/^\d{4,8}$/.test(pin)) throw bad('bad_pin_format', 'A PIN is 4 to 8 digits.');
-      const clash = driverByPin(pin); if ((clash && clash.id !== id) || findUserByPin(pin)) throw bad('pin_in_use', 'That PIN is already used by someone else.');
-      const salt = crypto.randomBytes(16).toString('hex'); q('UPDATE drivers SET salt=?, pin_hash=? WHERE id=?').run(salt, hashPin(pin, salt), id);
-    }
+    const changes=prepareAccountEdit(d,b);
+    q('UPDATE drivers SET active=?, salt=?, pin_hash=? WHERE id=?').run(...changes,id);
+    revoke('d'+id);
     audit(req.user.id, 'driver_edit', { id, active: b.active, pin_changed: b.pin !== undefined });
     res.json({ drivers: list() });
   }));

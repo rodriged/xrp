@@ -31,7 +31,7 @@ class HttpError extends Error {
 const bad = (code, msg) => new HttpError(400, code, msg);
 
 const MAX_CENTS = 10_000_000;           // $100,000 sanity cap on any single amount
-const SESSION_MS = 12 * 60 * 60 * 1000;
+const access = require('./access.cjs');
 const ORDER_TYPES = ['dine-in', 'takeout', 'delivery'];
 
 function mountPos(app, opts = {}) {
@@ -169,8 +169,13 @@ function mountPos(app, opts = {}) {
 
   /* ── PINs and sessions ─────────────────────────── */
   const hashPin = (pin, salt) => crypto.scryptSync(pin, salt, 32).toString('hex');
+  // Domain separation also prevents older versions authenticating restricted
+  // profiles as unrestricted cashiers if the application code is rolled back.
+  function staffHash(pin,salt) {
+    return hashPin(salt.startsWith('limited-') ? 'limited:'+pin : pin,salt);
+  }
   function pinMatches(user, pin) {
-    const a = Buffer.from(hashPin(pin, user.salt), 'hex'), b = Buffer.from(user.pin_hash, 'hex');
+    const a = Buffer.from(staffHash(pin, user.salt), 'hex'), b = Buffer.from(user.pin_hash, 'hex');
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
   let emp = null;                // set below when EMPLOYEES=on
@@ -180,22 +185,34 @@ function mountPos(app, opts = {}) {
     return users.find(u => pinMatches(u, pin)) || null;
   }
   function createUser(name, role, pin) {
+    if (!['manager','cashier','waiter','kitchen'].includes(role)) throw bad('bad_role','Unknown staff role.');
     if (findUserByPin(pin) || (drivers && drivers.driverByPin(pin))) throw bad('pin_in_use', 'That PIN is already used by another staff member.');
-    const salt = crypto.randomBytes(16).toString('hex');
-    const r = q('INSERT INTO users(name,role,salt,pin_hash) VALUES(?,?,?,?)').run(name, role, salt, hashPin(pin, salt));
-    return Number(r.lastInsertRowid);
+    const restricted = ['waiter','kitchen'].includes(role);
+    const salt = (restricted ? 'limited-' : '') + crypto.randomBytes(16).toString('hex');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = q('INSERT INTO users(name,role,salt,pin_hash) VALUES(?,?,?,?)')
+        .run(name, restricted ? 'cashier' : role, salt, staffHash(pin,salt));
+      const id = Number(r.lastInsertRowid);
+      if (restricted) q('INSERT INTO pos_profiles(user_id,profile) VALUES(?,?)').run(id,role);
+      db.exec('COMMIT');
+      return id;
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
   }
   if (q('SELECT COUNT(*) AS n FROM users').get().n === 0) {
     createUser('Manager', 'manager', opts.managerPin);
     console.log('POS: created the first manager account (name "Manager") from POS_MANAGER_PIN.');
   }
 
-  const sessions = new Map();     // token -> { userId, name, role, exp }
+  const profiles = access.profiles(db, opts.ownerId ?? process.env.POS_OWNER_ID);
+  const {sessions, issue, revoke, touch} = access.sessionsForShift(now);
   const failures = new Map();     // ip -> { n, until }
   function lockedOut(ip) { const f = failures.get(ip); return f && f.until > now(); }
   function noteFailure(ip) {
-    const f = failures.get(ip) || { n: 0, until: 0 };
-    f.n++; if (f.n >= 8) { f.until = now() + 5 * 60 * 1000; f.n = 0; }
+    const time=now();
+    for (const [key,value] of failures) if (value.expires<=time) failures.delete(key);
+    const f = failures.get(ip) || { n: 0, until: 0, expires:time+5*60*1000 };
+    f.n++; if (f.n >= 8) { f.until = now() + 5 * 60 * 1000; f.n = 0; f.expires=f.until; }
     failures.set(ip, f);
   }
 
@@ -276,7 +293,11 @@ function mountPos(app, opts = {}) {
     if (!user && drivers && /^\d{4,8}$/.test(pin)) { const d = drivers.driverByPin(pin); if (d) user = { id: 'd' + d.id, name: d.name, role: 'driver' }; }
     if (!user) { noteFailure(req.ip); audit(null, 'login_failed', { ip: req.ip }); throw new HttpError(401, 'bad_pin', 'Wrong PIN'); }
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { userId: user.id, name: user.name, role: user.role, exp: now() + SESSION_MS });
+    user.role = profiles.role(user);
+    if (user.salt?.startsWith('limited-') && !['waiter','kitchen'].includes(user.role))
+      throw new HttpError(403,'profile_missing','Staff profile unavailable.');
+    issue(token,user);
+    res.set('Cache-Control','no-store');
     audit(typeof user.id === 'number' ? user.id : null, 'login', user.role === 'driver' ? { driver: user.name } : undefined);
     res.json({ token, user: { id: user.id, name: user.name, role: user.role } });
   }));
@@ -291,12 +312,14 @@ function mountPos(app, opts = {}) {
   // Everything below needs a signed-in user.
   router.use((req, res, next) => {
     const h = req.get('authorization') || '';
-    const s = h.startsWith('Bearer ') ? sessions.get(h.slice(7)) : null;
-    if (!s || s.exp < now()) { if (s) sessions.delete(h.slice(7)); return res.status(401).json({ error: 'not_signed_in' }); }
-    s.exp = now() + SESSION_MS;
-    req.user = { id: s.userId, name: s.name, role: s.role };
-    req.token = h.slice(7);
-    if (req.user.role === 'driver' && !/^\/(delivery(\/|$)|me$|logout$)/.test(req.path)) return res.status(403).json({ error: 'driver_only', message: 'Drivers can only use the delivery screen.' });
+    const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+    const s = touch(token);
+    if (!s) return res.status(401).json({error:'not_signed_in'});
+    req.user = {id:s.userId,name:s.name,role:s.role,owner:s.userId===profiles.owner};
+    req.token = token;
+    res.set('Cache-Control','no-store');
+    if (!access.allowed(s.role,req.method,req.path) || (s.role==='waiter' && req.body?.force))
+      return res.status(403).json({error:'role_denied',message:'This action is unavailable for your role.'});
     next();
   });
 
@@ -816,7 +839,7 @@ function mountPos(app, opts = {}) {
 
   /* ── delivery drivers (DELIVERY=on) ────────────── */
   if (opts.delivery && opts.delivery.enabled) {
-    drivers = setupDriverRoutes({ db, router, wrap, needManager, str, bad, HttpError, audit, kitchen: opts.kitchen, hashPin, findUserByPin, sessions });
+    drivers = setupDriverRoutes({ db, router, wrap, needManager, str, bad, HttpError, audit, kitchen: opts.kitchen, hashPin, findUserByPin, prepareAccountEdit, revoke });
   }
 
   /* ── employees (EMPLOYEES=on) ──────────────────── */
@@ -931,39 +954,49 @@ function mountPos(app, opts = {}) {
     res.json({ from: r.from, to: r.to, tz: REPORT_TZ, count: list.length, transactions: list });
   }));
 
+  function prepareAccountEdit(row,b) {
+    if (b.active!==undefined && typeof b.active!=='boolean') throw bad('bad_update','Invalid status.');
+    if (b.active===true && !row.active && b.pin===undefined)
+      throw bad('pin_required','Set a new PIN when reactivating an account.');
+    const active=b.active===undefined ? row.active : Number(b.active);
+    if (b.pin===undefined) return [active,row.salt,row.pin_hash];
+    const pin=str(b.pin,12);
+    if (!/^\d{4,8}$/.test(pin)) throw bad('bad_pin_format','A PIN is 4 to 8 digits.');
+    if (findUserByPin(pin) || drivers?.driverByPin(pin) || pinMatches(row,pin))
+      throw bad('pin_in_use','Choose a different unused PIN.');
+    const salt=(row.salt.startsWith('limited-') ? 'limited-' : '') + crypto.randomBytes(16).toString('hex');
+    return [active,salt,staffHash(pin,salt)];
+  }
   router.get('/users', wrap((req, res) => {
     needManager(req);
-    res.json({ users: q('SELECT id,name,role,active FROM users ORDER BY id').all() });
+    res.json({ users: profiles.list() });
   }));
   router.post('/users', wrap((req, res) => {
     needManager(req); const b = req.body || {};
-    const name = str(b.name, 40), role = b.role === 'manager' ? 'manager' : 'cashier', pin = str(b.pin, 12);
+    const name = str(b.name, 40), role = b.role ?? 'cashier', pin = str(b.pin, 12);
     if (!name) throw bad('name_required', 'Enter a name.');
     if (!/^\d{4,8}$/.test(pin)) throw bad('bad_pin_format', 'A PIN is 4 to 8 digits.');
+    if (profiles.owner && role==='manager' && !req.user.owner) throw new HttpError(403,'owner_only','Owner required.');
     const id = createUser(name, role, pin);
     audit(req.user.id, 'user_add', { id, name, role });
-    res.status(201).json({ users: q('SELECT id,name,role,active FROM users ORDER BY id').all() });
+    res.status(201).json({ users: profiles.list() });
   }));
   router.patch('/users/:id', wrap((req, res) => {
     needManager(req); const id = Number(req.params.id); const b = req.body || {};
     const u = q('SELECT * FROM users WHERE id=?').get(id);
     if (!u) throw new HttpError(404, 'not_found', 'Staff member not found');
-    if (b.active === false) {
-      const otherManagers = q("SELECT COUNT(*) AS n FROM users WHERE role='manager' AND active=1 AND id<>?").get(id).n;
-      if (u.role === 'manager' && otherManagers === 0) throw new HttpError(409, 'last_manager', 'You cannot deactivate the only manager.');
-      q('UPDATE users SET active=0 WHERE id=?').run(id);
-      for (const [tok, s] of sessions) if (s.userId === id) sessions.delete(tok);
-    } else if (b.active === true) q('UPDATE users SET active=1 WHERE id=?').run(id);
-    if (b.pin !== undefined) {
-      const pin = str(b.pin, 12);
-      if (!/^\d{4,8}$/.test(pin)) throw bad('bad_pin_format', 'A PIN is 4 to 8 digits.');
-      const clash = findUserByPin(pin) || (drivers && drivers.driverByPin(pin) && { id: -1 });
-      if (clash && clash.id !== id) throw bad('pin_in_use', 'That PIN is already used by another staff member.');
-      const salt = crypto.randomBytes(16).toString('hex');
-      q('UPDATE users SET salt=?, pin_hash=? WHERE id=?').run(salt, hashPin(pin, salt), id);
-    }
+    if (b.role !== undefined || (b.active !== undefined && typeof b.active !== 'boolean'))
+      throw bad('bad_update','Use a separate account for a new role.');
+    if (profiles.owner && u.role==='manager' && !req.user.owner)
+      throw new HttpError(403,'owner_only','Owner required.');
+    if (b.active===false && (id===profiles.owner || (u.role==='manager' &&
+        !q("SELECT 1 FROM users WHERE role='manager' AND active=1 AND id<>?").get(id))))
+      throw new HttpError(409,'last_manager','Keep the owner and at least one manager active.');
+    const changes=prepareAccountEdit(u,b);
+    q('UPDATE users SET active=?, salt=?, pin_hash=? WHERE id=?').run(...changes,id);
+    revoke(id);
     audit(req.user.id, 'user_edit', { id, active: b.active, pin_changed: b.pin !== undefined });
-    res.json({ users: q('SELECT id,name,role,active FROM users ORDER BY id').all() });
+    res.json({ users: profiles.list() });
   }));
 
   router.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

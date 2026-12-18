@@ -2428,7 +2428,7 @@
     /* sign-in */
     (function () { khEl('khPad').innerHTML = ['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k => `<button data-k="${k}">${k}</button>`).join(''); })();
     function khDots() { khEl('khDots').innerHTML = Array.from({ length: Math.max(4, khPin.length) }, (_, i) => `<i class="${i < khPin.length ? 'on' : ''}"></i>`).join(''); }
-    function khSync() { const s = window.IdealSync; return (s && s.enabled && s.url) ? s.url : null; }
+    function khSync() { if (window.XRP_STAGE) return location.origin; const s = window.IdealSync; return (s && s.enabled && s.url) ? s.url : null; }
     khEl('khPad').addEventListener('click', e => {
       const k = e.target.closest('button'); if (!k) return; const v = k.dataset.k;
       if (v === 'C') khPin = ''; else if (v === '⌫') khPin = khPin.slice(0, -1); else if (khPin.length < 8) khPin += v;
@@ -2444,7 +2444,7 @@
         if (!r.ok) { khEl('khErr').textContent = r.status === 401 ? kt('wrong') : (j.message || j.error || ('Error ' + r.status)); return; }
         // The PIN only unlocks this screen: end the POS session right away.
         fetch(url + '/pos/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + j.token } }).catch(() => {});
-        if (j.user && j.user.role === 'driver') { khEl('khErr').textContent = kt('driver'); return; }
+        if (!j.user || !['manager','cashier','kitchen'].includes(j.user.role)) { khEl('khErr').textContent = currentLang==='es' ? 'Acceso a cocina denegado.' : 'Kitchen access denied.'; return; }
         khUser = { name: j.user.name, role: j.user.role };
         try { sessionStorage.setItem('kitchen_staff', JSON.stringify(khUser)); } catch (e) {}
         khShowHome();
@@ -2469,11 +2469,12 @@
     // Decide whether this screen needs a PIN, then show sign-in or home.
     async function khStart() {
       const url = khSync();
-      const pinWanted = !(window.VENUE && window.VENUE.kitchenPin === false) && !!url;
-      if (!pinWanted || khUser) return khShowHome();
+      const pinWanted = !!window.XRP_STAGE || !(window.VENUE && window.VENUE.kitchenPin === false) && !!url;
+      if (!pinWanted || (khUser && !window.XRP_STAGE)) return khShowHome();
       khEl('khLogin').hidden = false; khEl('khRetry').hidden = true; khEl('khErr').textContent = ''; khPin = ''; khDots();
       try {
         const r = await fetch(url + '/health'); const j = await r.json();
+        if (!r.ok || typeof j.posConfigured!=='boolean' || (window.XRP_STAGE && !j.posConfigured)) throw Error('POS unavailable');
         if (!j.posConfigured) { khUser = { name: '', role: 'nopin' }; return khShowHome(); }   // no POS on the server: no PINs to check
       } catch (e) { khEl('khErr').textContent = kt('offline'); khEl('khRetry').hidden = false; }
     }
