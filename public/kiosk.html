@@ -703,6 +703,8 @@
       .call-service-btn span.fab-label { display: none; }
       .call-service-btn { padding: 8px; border-radius: 50%; }
       .order-status-btn span#orderStatusBtnLabel { display: none; }
+      #orderStatusBtn.is-ready { border-radius:16px; border-color:var(--green); }
+      #orderStatusBtn.is-ready #orderStatusBtnLabel { display:inline; }
       .order-status-btn span#waitlistBtnLabel { display: none; }
       .order-status-btn { padding: 8px; border-radius: 50%; }
       .search-row { padding: 0 1rem 1rem; }
@@ -1270,6 +1272,7 @@
             <div class="confirm-title" data-i18n="orderPlaced">Order placed!</div>
             <div class="confirm-sub" id="confirmSub">Thank you — your order has been received<br>and is being prepared.</div>
             <div class="confirm-order-num"><span data-i18n="orderLabel">Order</span> <span id="confirmOrderNum">#0000</span></div>
+            <div role="status" aria-live="polite" id="confirmStatus" style="font-weight:700;margin:8px 0"></div>
             <div class="confirm-eta"><span class="confirm-eta-dot"></span><span data-i18n="estWait">Estimated wait:</span> <strong id="confirmEta">15–20 min</strong></div>
             <div class="confirm-timestamps" id="confirmTimestamps"></div>
             <button class="checkout-btn" id="confirmTrackBtn" data-i18n="trackOrder" style="max-width:260px;margin-bottom:0.75rem;">Track order</button>
@@ -2705,7 +2708,21 @@
       orderStatusBtn.classList.add('visible');
       const status = order ? orderStageKey(order, activeOrder.delivery) : 'placed';
       orderStatusDot.className = `order-status-dot stage-${status}`;
-      document.getElementById('orderStatusBtnLabel').textContent = `${t('trackOrder')} ${activeOrder.orderNum}`;
+      const ready = status==='ready';
+      const label=ready ? t(activeOrder.delivery?'stageReadyDelivery':'stageReady') : t('trackOrder');
+      orderStatusBtn.classList.toggle('is-ready',ready);
+      orderStatusBtn.setAttribute('aria-label',label+' '+activeOrder.orderNum);
+      document.getElementById('orderStatusBtnLabel').textContent=(ready && window.innerWidth<600) ? label : label+' '+activeOrder.orderNum;
+      if (document.getElementById('confirmOrderNum').textContent===activeOrder.orderNum) {
+        const statusEl=document.getElementById('confirmStatus');
+        const text=ready && activeOrder.delivery ? t('statusReadyDeliveryMsg') :
+          (['ready','done','cancelled','prep'].includes(status) ? t(statusMsgKey(status)) : '');
+        if (text!==statusEl.textContent) statusEl.textContent=text;
+        const hideEta=ready || ['done','cancelled','delivered'].includes(status);
+        document.getElementById('confirmEta').parentElement.style.display=hideEta?'none':'';
+        document.getElementById('confirmTimestamps').hidden=hideEta;
+        document.getElementById('confirmSub').hidden=hideEta;
+      }
     }
 
     function renderOrderStatusPanel() {
@@ -2744,7 +2761,7 @@
           </div>`;
       }).join('');
 
-      const itemsHtml = order.items.map(it => {
+      const itemsHtml = (order.items || []).map(it => {
         const bits = [];
         if (it.sugar) bits.push(t('sugarSummary')(it.sugar));
         if (it.spice) bits.push(t('spiceSummary')(spiceLabel(it.spice)));
@@ -2757,7 +2774,7 @@
         </div>`;
       }).join('');
 
-      const timestampsHtml = order.readyByEstimate && order.status !== 'done' && stageKey !== 'delivered' && !cancelled
+      const timestampsHtml = order.readyByEstimate && order.status !== 'ready' && order.status !== 'done' && stageKey !== 'delivered' && !cancelled
         ? `<div class="order-status-num">${t('placedAtLabel')} ${formatClockTime(order.placedAt)} · ${t('readyByLabel')} ${formatClockTime(order.readyByEstimate)}</div>`
         : `<div class="order-status-num">${t('placedAtLabel')} ${formatClockTime(order.placedAt)}</div>`;
 
@@ -2785,6 +2802,7 @@
 
     function openOrderStatusPanel() {
       if (!activeOrder) return;
+      window.dispatchEvent(new Event('xrp:track'));
       renderOrderStatusPanel();
       orderStatusPanel.classList.add('open');
       orderStatusBackdrop.classList.add('open');

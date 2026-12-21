@@ -248,6 +248,12 @@ function mountSync(app, options = {}) {
   /* ── routes ──────────────────────────────────────── */
   app.get('/sync/:venue/state', (req, res) => {
     const ctx = resolve(req, res); if (!ctx) return;
+    if (req.guestSession && req.query.orders==='1') {
+      res.set('Cache-Control','no-store');
+      if (req.query.since===String(ctx.v.rev)) return res.status(204).end();
+      const key='soreal_kitchen_orders';
+      return res.json({rev:ctx.v.rev, data:{[key]:view(key,ctx.v.data[key],false,req.guestSession)||[]}});
+    }
     res.json({ rev: ctx.v.rev, role: ctx.staff ? 'staff' : 'guest', data: snapshot(ctx.v, ctx.staff,req.guestSession) });
   });
 

@@ -89,5 +89,11 @@ test('demo guests are isolated across writes, snapshots, events and staff update
  assert.equal(first.phone,'');assert.equal(first.customerName,'Demo');
  await send(staff,{...first,status:'ready'});
  assert.equal((await state(a))[0].status,'ready');
+ const path=sync+'state?orders=1';
+ const status=await (await get(path,a)).json();
+ assert.deepEqual(Object.keys(status.data),[key]);
+ assert.equal(status.data[key][0].status,'ready');
+ assert.deepEqual((await (await get(path,b)).json()).data[key],[]);
+ assert.equal((await get(path+'&since='+status.rev,a)).status,204);
  assert.deepEqual(await state(b),[]);
 });

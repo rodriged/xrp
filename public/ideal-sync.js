@@ -177,9 +177,16 @@
     return rawGet.call(ls, key) !== before;
   }
 
-  function applyKeys(keys) {
+  // A slow snapshot or POST response must not undo a newer live status.
+  var orderRev = -1, orderKey = 'soreal_kitchen_orders';
+  var tracking = !staff && !!window.XRP_GUEST_STORE && location.pathname === '/kiosk.html';
+  function applyKeys(keys, rev) {
     var changed = [];
     Object.keys(keys).forEach(function (k) {
+      if (tracking && k === orderKey && Number.isInteger(rev)) {
+        if (rev < orderRev) return;
+        orderRev = rev;
+      }
       if (ALL.indexOf(k) !== -1 && applyRemote(k, keys[k])) changed.push(k);
     });
     saveSnap();
@@ -220,7 +227,7 @@
     inflight = true;
     fetch(base + '/ops', { method: 'POST', headers: headers, body: J({ ops: ops }) })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (data) { setStatus('connected'); applyKeys(data.keys || {}); })
+      .then(function (data) { setStatus('connected'); applyKeys(data.keys || {},data.rev); })
       .catch(function () { setStatus('offline'); clearTimeout(retry); retry = setTimeout(push, 5000); })
       .then(function () { inflight = false; });
   }
@@ -243,7 +250,7 @@
         setStatus('connected');
         var data = state.data || {};
         ALL.forEach(function (k) { if (!(k in data)) data[k] = null; });
-        applyKeys(data);   // staff devices seed any key the server has never seen from their own data (via push below)
+        applyKeys(data,state.rev);   // staff devices seed any key the server has never seen from their own data (via push below)
         push();
       })
       .catch(function () { setStatus('offline'); });
@@ -254,8 +261,42 @@
     if (typeof EventSource === 'undefined') return;
     try { es = new EventSource(base + '/events' + (cfg.key ? '?key=' + encodeURIComponent(cfg.key) : '')); } catch (e) { return; }
     es.onopen = function () { setStatus('connected'); pull(); };
-    es.onmessage = function (ev) { try { applyKeys(JSON.parse(ev.data).keys || {}); } catch (e) {} };
+    es.onmessage = function (ev) { try { var msg=JSON.parse(ev.data); applyKeys(msg.keys || {}, msg.rev); } catch (e) {} };
     es.onerror = function () { setStatus('offline'); };
+  }
+  // An open EventSource can still be stalled or buffered. Check only the
+  // active guest's tickets and never write or re-submit an order here.
+  var checking=false;
+  async function checkOrder() {
+    if (!tracking || checking || document.hidden || navigator.onLine===false) return;
+    var active, rows;
+    try {
+      active=JSON.parse(rawGet.call(ls,'soreal_active_order') || 'null');
+      if (!active || !active.id) return;
+      rows=read(orderKey) || [];
+    } catch (err) { return; }
+    var current=rows.find(function(row){return row.id===active.id;});
+    if (current && ['done','cancelled'].includes(current.status)) return;
+    var controller=new AbortController();
+    var timer=setTimeout(function(){controller.abort();},5000);
+    checking=true;
+    try {
+      var r=await fetch(base+'/state?orders=1&since='+orderRev,
+        {cache:'no-store',signal:controller.signal});
+      if (r.status===204 || !r.ok) return;
+      var state=await r.json();
+      var list=state.data && state.data[orderKey];
+      if (Array.isArray(list) && list.some(function(o){return o.id===active.id;}))
+        applyKeys({[orderKey]:list},state.rev);
+    } catch (err) { /* A transient disconnect leaves the last confirmed view intact. */ }
+    finally {clearTimeout(timer); checking=false;}
+  }
+  if (tracking) {
+    setInterval(checkOrder,2000);
+    document.addEventListener('visibilitychange',checkOrder);
+    window.addEventListener('pageshow',checkOrder);
+    window.addEventListener('focus',checkOrder);
+    window.addEventListener('xrp:track',checkOrder);
   }
   // Safety net: if the live stream is down, poll.
   poller = setInterval(function () { if (!es || es.readyState !== 1) pull(); }, 10000);
