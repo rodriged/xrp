@@ -1113,6 +1113,8 @@
       const undoBtn = closed || paymentSession?.role!=='manager' || order.collected?.inPos || !order.collected?.tabId ? '' : `<button class="action-btn pay-btn pay-undo" data-action="unpay" data-id="${esc(order.id)}">${esc(t('payUndo'))}</button>`;
       const counterHow = order.collected ? t(order.collected.method === 'card' ? 'payCard' : 'payCash') : '';
       const payLine = !order.payment ? ''
+        : order.refundState ? `<div class="card-pay paid">${order.refundState==='full' ?
+          (currentLang==='es'?'Reembolsado':'Refunded') : (currentLang==='es'?'Reembolso parcial':'Partially refunded')}</div>`
         : order.payment === 'pos' ? `<div class="card-pay due"><span>${esc(t('payPos'))}</span><span class="pay-amt">${esc(tot)}</span></div>`
         : order.collected ? `<div class="card-pay paid"><span>${esc(t('payCounter')(counterHow))} · <small>${esc(order.collected.tabId ? t('payPosRef')(order.collected.tabId) : t('payNotInPos'))}</small></span><span class="pay-right"><span class="pay-amt">${esc(order.collected.amount ? '$' + (Number(order.collected.amount) + Number(order.collected.tip || 0)).toFixed(2) : due)}</span>${undoBtn}</span></div>`
         : order.payment === 'pay-at-counter' ? `<div class="card-pay due"><span>${esc(t('payDue'))}</span><span class="pay-right"><span class="pay-amt">${esc(due)}</span>${payBtns}</span></div>`

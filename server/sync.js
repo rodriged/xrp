@@ -129,7 +129,7 @@ function mountSync(app, options = {}) {
         });
       }
       return value.filter(row=>owners.get(row)===guest).map(row=>pick(row,
-        ['id','orderNum','status','placedAt','readyByEstimate','createdAt','resolvedAt','paid']));
+        ['id','orderNum','status','placedAt','readyByEstimate','createdAt','resolvedAt','paid','refundState']));
     }
     if (staff || value === undefined || !LIST_KEYS[key] || !Array.isArray(value)) return value;
     return value.map(item => pick(item, GUEST_VISIBLE));
@@ -174,6 +174,8 @@ function mountSync(app, options = {}) {
         if (!internal && key==='soreal_kitchen_orders' && (existing?.payment || item.payment)==='pay-at-counter') {
           item.payment='pay-at-counter';
           item.paid=existing?.paid===true;
+          if (existing?.refundState) item.refundState=existing.refundState;
+          else delete item.refundState;
           if (existing?.collected) item.collected=existing.collected;
           else delete item.collected;
         }

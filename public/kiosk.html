@@ -2782,6 +2782,10 @@
         <div class="order-status-num">${t('orderLabel')} <strong>${order.orderNum}</strong></div>
         ${cancelled ? '' : `<div class="stepper">${stepperHtml}</div>`}
         <div class="order-status-msg"${cancelled ? ' style="color:#b3392b"' : ''}>${stageKey === 'out' ? t('statusOutMsg', order.driver || '') : (isDlv && stageKey === 'ready') ? t('statusReadyDeliveryMsg') : t(statusMsgKey(stageKey))}</div>
+        ${order.payment==='pay-at-counter' && typeof order.paid==='boolean' ?
+          `<div class="order-status-num">${(currentLang==='es' ?
+            ['Pendiente de pago','Pagado','Reembolso parcial','Reembolsado'] :
+            ['Payment due','Paid','Partially refunded','Refunded'])[order.refundState==='full'?3:order.refundState==='partial'?2:order.paid?1:0]}</div>` : ''}
         ${timestampsHtml}
         <div class="order-status-items">${itemsHtml}</div>
         <button class="order-status-dismiss" id="orderStatusDismissBtn">${t('dismissTracking')}</button>`;

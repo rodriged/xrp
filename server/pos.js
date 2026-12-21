@@ -235,7 +235,15 @@ function mountPos(app, opts = {}) {
     return { subtotal, discount, fee, tax, total, paid, tips, pending, due: Math.max(0, total - paid), payable: Math.max(0, total - paid - pending) };
   }
 
-  const safePay = p => { if (!p) return p; const { gift_ref, ...r } = p; return gift_ref ? { ...r, gift_last4: gift_ref.slice(-4) } : r; };
+  db.exec(`CREATE TABLE IF NOT EXISTS refund_attempts(
+    request_id TEXT PRIMARY KEY, payment_id INTEGER NOT NULL, amount INTEGER NOT NULL,
+    reason TEXT NOT NULL, actor INTEGER NOT NULL, started INTEGER NOT NULL,
+    provider_key TEXT NOT NULL, provider_id TEXT, state TEXT NOT NULL DEFAULT 'pending');
+    CREATE UNIQUE INDEX IF NOT EXISTS refund_active ON refund_attempts(payment_id) WHERE state='pending';`);
+  const pendingRefund = id => q("SELECT request_id,amount,reason,actor FROM refund_attempts WHERE payment_id=? AND state='pending'").get(id);
+  const safePay = p => { if (!p) return p; const { gift_ref, idem_key, ...r } = p;
+    const attempt = pendingRefund(p.id);
+    if (attempt) r.refundPending = attempt; return gift_ref ? { ...r, gift_last4: gift_ref.slice(-4) } : r; };
   const withMods = i => { let m = []; try { m = JSON.parse(i.mods || '[]'); } catch (e) {} let o = null; try { o = i.opts ? JSON.parse(i.opts) : null; } catch (e) {} return { ...i, mods: Array.isArray(m) ? m : [], opts: o }; };
   function tabDetail(tabId) {
     const tab = q('SELECT * FROM tabs WHERE id=?').get(tabId);
@@ -253,6 +261,8 @@ function mountPos(app, opts = {}) {
   function openTab(tabId) {
     const tab = q('SELECT * FROM tabs WHERE id=?').get(tabId);
     if (!tab) throw new HttpError(404, 'not_found', 'Tab not found');
+    if (q("SELECT 1 FROM payments WHERE tab_id=? AND status='pending'").get(tabId))
+      throw new HttpError(409,'payment_pending','Check the pending card payment before editing this tab.');
     if (tab.status !== 'open') throw new HttpError(409, 'tab_closed', 'This tab is already ' + tab.status + '.');
     return tab;
   }
@@ -537,8 +547,25 @@ function mountPos(app, opts = {}) {
   /* ── payments ──────────────────────────────────── */
   function idemKey(b) {
     const k = str(b && b.idem_key, 80);
+    if (k !== b.idem_key) throw bad('invalid_key','Use a unique request key up to 80 characters.');
     if (k.length < 8) throw bad('idem_key_required', 'Payment request is missing its unique key.');
     return k;
+  }
+  const conflict = () => new HttpError(409,'request_conflict','Request changed. Reload the tab and verify the previous transaction.');
+  function replay(req, method, key) {
+    const p = q('SELECT * FROM payments WHERE idem_key=?').get(key);
+    const b = req.body;
+    if (!p) {
+      if (b.expected_payable!==undefined && tabTotals(Number(req.params.id)).payable!==b.expected_payable) throw conflict();
+      return;
+    }
+    if (p.channel !== 'pos' || p.method !== method || p.tab_id !== Number(req.params.id) ||
+        p.created_by !== req.user.id || p.tip_cents !== (b.tip_cents ?? 0) ||
+        (p.amount_cents !== b.amount_cents && !(method==='giftcard' && b.amount_cents===undefined)) ||
+        (method==='cash' && p.tendered_cents !== (b.tendered_cents ?? p.amount_cents+p.tip_cents)) ||
+        (method==='card' && p.reader_id !== str(b.reader_id,80)) ||
+        (method==='giftcard' && (!gift || p.gift_ref !== gift.normalizeCode(b.code)))) throw conflict();
+    return p;
   }
   function payAmounts(tab, b) {
     const t = tabTotals(tab.id);
@@ -551,7 +578,7 @@ function mountPos(app, opts = {}) {
   router.post('/tabs/:id/pay/cash', wrap((req, res) => {
     const b = req.body || {};
     const key = idemKey(b);
-    const existing = q('SELECT * FROM payments WHERE idem_key=?').get(key);
+    const existing = replay(req, 'cash', key);
     if (existing) return res.json({ payment: safePay(existing), ...tabDetail(existing.tab_id) });   // a repeated tap replays the first result, even after the tab closed
     const tab = openTab(Number(req.params.id));
     const { amount, tip } = payAmounts(tab, b);
@@ -568,7 +595,7 @@ function mountPos(app, opts = {}) {
     if (!gift) throw new HttpError(503, 'gift_unavailable', 'Gift cards are not turned on (GIFTCARDS=on).');
     const b = req.body || {};
     const key = idemKey(b);
-    const existing = q('SELECT * FROM payments WHERE idem_key=?').get(key);
+    const existing = replay(req, 'giftcard', key);
     if (existing) return res.json({ payment: safePay(existing), ...tabDetail(existing.tab_id) });   // a repeated tap replays the first result, even after the tab closed
     const tab = openTab(Number(req.params.id));
     if (lockedOut(req.ip)) throw new HttpError(429, 'locked', 'Too many wrong tries. Try again in a few minutes.');
@@ -602,7 +629,7 @@ function mountPos(app, opts = {}) {
     if (!opts.stripe) throw new HttpError(503, 'card_unavailable', 'Card payments are not set up (STRIPE_SECRET_KEY).');
     const b = req.body || {};
     const key = idemKey(b);
-    const existing = q('SELECT * FROM payments WHERE idem_key=?').get(key);
+    const existing = replay(req, 'card', key);
     if (existing) return res.json({ payment: safePay(existing), ...tabDetail(existing.tab_id) });   // a repeated tap replays the first result, even after the tab closed
     const tab = openTab(Number(req.params.id));
     const readerId = str(b.reader_id, 80);
@@ -620,9 +647,16 @@ function mountPos(app, opts = {}) {
       q('UPDATE payments SET stripe_pi=?, updated_at=? WHERE id=?').run(pi.id, now(), pid);
       await opts.stripe.terminal.readers.processPaymentIntent(readerId, { payment_intent: pi.id });
     } catch (e) {
-      q("UPDATE payments SET status='failed', failure=?, updated_at=? WHERE id=?").run(String(e.message).slice(0, 200), now(), pid);
-      audit(req.user.id, 'pay_card_error', { tab: tab.id, payment: pid });
-      throw new HttpError(502, 'card_error', e.message);
+      // No reader request is sent until its intent ID has been persisted.
+      const current = paymentOf(pid);
+      if (!current.stripe_pi) {
+        q("UPDATE payments SET status='failed', failure=?, updated_at=? WHERE id=? AND status='pending'")
+          .run('Reader request was not started.',now(),pid);
+        audit(req.user.id,'pay_card_error',{tab:tab.id,payment:pid});
+        return res.status(502).json({error:'card_not_started',message:'Reader was not started. Check the tab before retrying.'});
+      }
+      audit(req.user.id,'pay_card_uncertain',{tab:tab.id,payment:pid});
+      return res.status(202).json({payment:safePay(current), ...tabDetail(tab.id)});
     }
     audit(req.user.id, 'pay_card_started', { tab: tab.id, payment: pid, amount, tip, reader: readerId });
     res.status(201).json({ payment: safePay(q('SELECT * FROM payments WHERE id=?').get(pid)), ...tabDetail(tab.id) });
@@ -631,44 +665,66 @@ function mountPos(app, opts = {}) {
   /** Ask Stripe where a pending card payment stands, and record the outcome. */
   async function refreshPayment(p) {
     if (p.method !== 'card' || p.status !== 'pending' || !p.stripe_pi) return p;
-    let pi, reader = null;
-    try { pi = await opts.stripe.paymentIntents.retrieve(p.stripe_pi); } catch { return p; }
-    if (pi.status === 'succeeded') {
-      q("UPDATE payments SET status='succeeded', updated_at=? WHERE id=? AND status='pending'").run(now(), p.id);
+    let pi;
+    try { pi = await opts.stripe.paymentIntents.retrieve(p.stripe_pi); }
+    catch { return paymentOf(p.id); }
+    if (pi.id !== p.stripe_pi) return paymentOf(p.id);
+    if (pi.status === 'succeeded' && pi.currency === 'usd' && pi.amount_received === p.amount_cents+p.tip_cents) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const changed=q("UPDATE payments SET status='succeeded', updated_at=? WHERE id=? AND status='pending'").run(now(),p.id);
+        if (changed.changes) audit(p.created_by,'pay_card_succeeded',{tab:p.tab_id,payment:p.id});
+        db.exec('COMMIT');
+      } catch(e) { db.exec('ROLLBACK'); throw e; }
       closeIfPaid(p.tab_id);
-      audit(p.created_by, 'pay_card_succeeded', { tab: p.tab_id, payment: p.id });
     } else if (pi.status === 'canceled') {
-      q("UPDATE payments SET status='canceled', updated_at=? WHERE id=? AND status='pending'").run(now(), p.id);
-    } else {
-      try { reader = await opts.stripe.terminal.readers.retrieve(p.reader_id); } catch { /* keep waiting */ }
-      const act = reader && reader.action;
-      if (act && act.status === 'failed') {
-        q("UPDATE payments SET status='failed', failure=?, updated_at=? WHERE id=? AND status='pending'")
-          .run(String(act.failure_message || act.failure_code || 'Card was declined or the payment was cancelled').slice(0, 200), now(), p.id);
-      }
+      q("UPDATE payments SET status='canceled', updated_at=? WHERE id=? AND status='pending'").run(now(),p.id);
     }
-    return q('SELECT * FROM payments WHERE id=?').get(p.id);
+    return paymentOf(p.id);
   }
 
   const paymentOf = id => { const p = q('SELECT * FROM payments WHERE id=?').get(id); if (!p) throw new HttpError(404, 'not_found', 'Payment not found'); return p; };
 
   router.get('/payments/:id', wrap(async (req, res) => {
     const p = await refreshPayment(paymentOf(Number(req.params.id)));
-    res.json({ payment: p, ...tabDetail(p.tab_id) });
+    res.json({ payment: safePay(p), ...tabDetail(p.tab_id) });
+  }));
+
+  router.post('/tabs/:id/reconcile', wrap(async (req,res)=>{
+    needManager(req);
+    const id=Number(req.params.id);
+    const tab=tabDetail(id);
+    for (const payment of tab.payments.filter(x=>x.status==='pending')) await refreshPayment(payment);
+    closeIfPaid(id);
+    if (tabDetail(id).tab.status==='paid') ticketPaidInPos(id,true);
+    else if (tab.tab.status==='open' && tab.tab.ext_ref?.startsWith('kitchen:') && opts.kitchen) {
+      const ticket=opts.kitchen.list().find(o=>o.id===tab.tab.ext_ref.slice(8));
+      if (ticket?.collected?.tabId===id && !ticket.collected.inPos &&
+          !q("SELECT 1 FROM payments WHERE tab_id=? AND channel='kitchen' AND status='succeeded'").get(id) &&
+          q("SELECT 1 FROM payments WHERE tab_id=? AND channel='kitchen' AND status='canceled'").get(id)) {
+        const {collected,...rest}=ticket;
+        if (!opts.kitchen.upsert([{...rest,paid:false}])) throw new HttpError(503,'sync_failed','Check kitchen status.');
+      }
+    }
+    audit(req.user.id,'payment_review',{tab:id});
+    res.json(tabDetail(id));
   }));
 
   router.post('/payments/:id/cancel', wrap(async (req, res) => {
     let p = paymentOf(Number(req.params.id));
     if (p.method !== 'card' || p.status !== 'pending') throw new HttpError(409, 'not_pending', 'Only a waiting card payment can be cancelled.');
-    try { await opts.stripe.terminal.readers.cancelAction(p.reader_id); } catch { /* reader may already be idle */ }
-    p = await refreshPayment(p);                           // it may have succeeded in the meantime
-    if (p.status === 'pending') {
-      try { if (p.stripe_pi) await opts.stripe.paymentIntents.cancel(p.stripe_pi); } catch { /* ignore */ }
-      q("UPDATE payments SET status='canceled', updated_at=? WHERE id=? AND status='pending'").run(now(), p.id);
-      p = paymentOf(p.id);
-    }
+    if (!p.stripe_pi || !opts.stripe) throw new HttpError(409,'payment_pending','Verify the pending payment before retrying.');
+    // Never cancel another transaction on a shared reader.
+    try {
+      const reader = await opts.stripe.terminal.readers.retrieve(p.reader_id);
+      if (reader.action?.process_payment_intent?.payment_intent === p.stripe_pi)
+        await opts.stripe.terminal.readers.cancelAction(p.reader_id);
+    } catch { /* Confirm using the intent below. */ }
+    try { await opts.stripe.paymentIntents.cancel(p.stripe_pi); } catch { /* Outcome unknown. */ }
+    p = await refreshPayment(p);
+    if (p.status==='pending') throw new HttpError(409,'payment_pending','Cancellation unconfirmed. Check payment before retrying.');
     audit(req.user.id, 'pay_card_cancel', { payment: p.id, status: p.status });
-    res.json({ payment: p, ...tabDetail(p.tab_id) });
+    res.json({ payment: safePay(p), ...tabDetail(p.tab_id) });
   }));
 
   // Test mode only: pretend a card was tapped on the simulated reader.
@@ -688,30 +744,69 @@ function mountPos(app, opts = {}) {
     const refunded = q('SELECT COALESCE(SUM(amount_cents),0) AS n FROM refunds WHERE payment_id=?').get(p.id).n;
     const left = p.amount_cents + p.tip_cents - refunded;
     const amount = intIn(b.amount_cents, 1, MAX_CENTS, 'amount_cents');
+    const key=idemKey(b);
+    const prior=q('SELECT * FROM refund_attempts WHERE request_id=?').get(key);
+    if (prior) {
+      if (prior.payment_id!==p.id || prior.amount!==amount || prior.reason!==reason ||
+          (prior.actor!==req.user.id && req.user.role!=='manager')) throw conflict();
+      if (prior.state==='done') return res.json({payment:safePay(p),...tabDetail(p.tab_id)});
+      if (prior.state!=='pending') throw conflict();
+    } else if (pendingRefund(p.id) || b.expected_refunded !== refunded) throw conflict();
+    if (q('SELECT status FROM tabs WHERE id=?').get(p.tab_id).status!=='paid') throw conflict();
     if (amount > left) throw new HttpError(409, 'over_refund', `Only ${(left / 100).toFixed(2)} can still be refunded on this payment.`);
     let stripeRefund = null;
     if (p.method === 'paypal') throw new HttpError(409, 'paypal_refund', 'Refund PayPal payments in your PayPal dashboard.');
     if (p.method === 'giftcard' && p.gift_ref && p.gift_ref.startsWith('ONLINE')) throw new HttpError(409, 'gift_online', 'This gift card part was paid online and the full card number is not stored here. Add the amount back on the card in Gift cards → look up the card → Adjust.');
-    if (p.method === 'card' && p.stripe_pi) {          // card taken on another terminal (no Stripe payment): give it back on that terminal; this only records it
-      if (!opts.stripe) throw new HttpError(503, 'card_unavailable', 'Card refunds need Stripe to be set up.');
-      const n = q('SELECT COUNT(*) AS n FROM refunds WHERE payment_id=?').get(p.id).n;
-      try { stripeRefund = (await opts.stripe.refunds.create({ payment_intent: p.stripe_pi, amount }, { idempotencyKey: `pos-refund-${p.id}-${n}-${amount}` })).id; }
-      catch (e) { throw new HttpError(502, 'card_error', e.message); }
+    const remote=p.method==='card' && p.stripe_pi;
+    if (remote && !opts.stripe) throw new HttpError(503,'card_unavailable','Stripe unavailable.');
+    const providerKey=prior?.provider_key || 'xrp-refund-'+crypto.randomUUID();
+    if (p.method==='giftcard' && !gift) throw new HttpError(503,'gift_unavailable','Gift cards disabled.');
+    if (!prior) q('INSERT INTO refund_attempts(request_id,payment_id,amount,reason,actor,started,provider_key) VALUES(?,?,?,?,?,?,?)')
+      .run(key,p.id,amount,reason,req.user.id,now(),providerKey);
+    const uncertain=()=>new HttpError(409,'refund_pending','Refund unconfirmed. Reload the tab and check the original refund. Do not issue another.');
+    if (remote) {
+      // Persist the reservation across network errors. Never re-create an old unknown request.
+      if (prior && !prior.provider_id && now()-prior.started>12*3600000) throw uncertain();
+      let result;
+      try {
+        result=prior?.provider_id ? await opts.stripe.refunds.retrieve(prior.provider_id) :
+          await opts.stripe.refunds.create({payment_intent:p.stripe_pi,amount},
+            {idempotencyKey:providerKey});
+      } catch { throw uncertain(); }
+      if (!result?.id || result.payment_intent!==p.stripe_pi || result.amount!==amount || result.currency!=='usd') throw uncertain();
+      const current=q('SELECT * FROM refund_attempts WHERE request_id=?').get(key);
+      if (current.state==='done') return res.json({payment:safePay(p),...tabDetail(p.tab_id)});
+      if (current.state!=='pending' || (current.provider_id && current.provider_id!==result.id)) throw conflict();
+      stripeRefund=result.id;
+      q('UPDATE refund_attempts SET provider_id=? WHERE request_id=?').run(result.id,key);
+      if (['failed','canceled'].includes(result.status)) {
+        q("UPDATE refund_attempts SET state='failed' WHERE request_id=?").run(key);
+        throw new HttpError(409,'refund_failed','Processor declined the refund. Check the tab.');
+      }
+      if (result.status!=='succeeded') throw uncertain();
     }
+    if (p.method==='giftcard' && prior) throw uncertain();
     if (p.method === 'giftcard') {          // the money goes back onto the same card
       if (!gift) throw new HttpError(503, 'gift_unavailable', 'Gift cards are not turned on (GIFTCARDS=on).');
       try { gift.credit(p.gift_ref, amount, { ref: `pos-refund-${p.id}`, by: req.user.name }); }
       catch (e) { throw new HttpError(e.status || 502, 'gift_' + (e.code || 'error'), e.message); }
     }
-    q('INSERT INTO refunds(payment_id,amount_cents,reason,stripe_refund,created_by,approved_by,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(p.id, amount, reason, stripeRefund, req.user.id, approved, now());
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!q("UPDATE refund_attempts SET state='done' WHERE request_id=? AND state='pending'").run(key).changes) throw conflict();
+      q('INSERT INTO refunds(payment_id,amount_cents,reason,stripe_refund,created_by,approved_by,created_at) VALUES(?,?,?,?,?,?,?)')
+        .run(p.id, amount, reason, stripeRefund, req.user.id, approved, now());
+      audit(req.user.id,'refund',{payment:p.id,tab:p.tab_id,amount,method:p.method,reason,approved_by:approved});
+      db.exec('COMMIT');
+    } catch(e) { db.exec('ROLLBACK'); throw e; }
+    ticketPaidInPos(p.tab_id);
     const rtab = q('SELECT * FROM tabs WHERE id=?').get(p.tab_id);
     if (loy && rtab && rtab.loyalty_phone && rtab.loyalty_points > 0) {     // take back the points earned on the part of the sale that was refunded
       const tt = tabTotals(rtab.id);
       const claw = Math.min(rtab.loyalty_points, Math.floor(rtab.loyalty_points * amount / Math.max(1, tt.total + tt.tips)));
       if (claw > 0) { loy.credit(rtab.loyalty_phone, -claw, `tab-${rtab.id} refund`, req.user.name, 'clawback'); q('UPDATE tabs SET loyalty_points=loyalty_points-? WHERE id=?').run(claw, rtab.id); }
     }
-    audit(req.user.id, 'refund', { payment: p.id, tab: p.tab_id, amount, method: p.method, reason, approved_by: approved });
+
     res.json({ payment: safePay(p), ...tabDetail(p.tab_id) });
   }));
 
@@ -1112,6 +1207,7 @@ function mountPos(app, opts = {}) {
       if (tab.status === 'paid') throw new HttpError(409, 'paid_in_pos', 'This order was paid in the POS. Refund it there.');
       return { tabId: tab.id, already: true };
     }
+    if (kpays.some(p=>pendingRefund(p.id))) throw conflict();
     if (q('SELECT COUNT(*) AS n FROM refunds WHERE payment_id IN (' + kpays.map(p => p.id).join(',') + ')').get().n) throw new HttpError(409, 'has_refunds', 'This payment already has a refund in the POS. Handle it there.');
     const t = now();
     db.exec('BEGIN');
@@ -1135,16 +1231,29 @@ function mountPos(app, opts = {}) {
     return true;
   }
   /** A kitchen-linked tab was paid in the POS: mark its ticket paid on every kitchen screen. */
-  function ticketPaidInPos(tabId) {
+  function ticketPaidInPos(tabId, verify=false) {
     try {
       const tab = q('SELECT * FROM tabs WHERE id=?').get(tabId);
       if (!tab || !tab.ext_ref || !tab.ext_ref.startsWith('kitchen:') || !opts.kitchen || !opts.kitchen.list) return;
       const id = tab.ext_ref.slice(8), ticket = opts.kitchen.list().find(o => o.id === id);
-      if (!ticket || ticket.collected) return;
+      if (!ticket) {
+        if (verify) throw new HttpError(409,'missing_ticket','Kitchen ticket unavailable. Verify manually.');
+        return;
+      }
+      const publish = item => {
+        if (!opts.kitchen.upsert([item]) && verify) throw new HttpError(503,'sync_failed','Check kitchen status.');
+      };
+      const refunded=q('SELECT COALESCE(SUM(r.amount_cents),0) AS n FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.tab_id=?').get(tabId).n;
+      const gross=q("SELECT COALESCE(SUM(amount_cents+tip_cents),0) AS n FROM payments WHERE tab_id=? AND status='succeeded'").get(tabId).n;
+      const refundState=refunded ? (refunded>=gross ? 'full' : 'partial') : null;
+      if (ticket.collected?.tabId===tabId && ticket.paid) {
+        if ((ticket.refundState||null)!==refundState) publish({...ticket,refundState});
+        return;
+      }
       const p = q("SELECT * FROM payments WHERE tab_id=? AND status='succeeded' AND channel<>'online' ORDER BY id DESC LIMIT 1").get(tabId);
       const pay = q("SELECT COALESCE(SUM(amount_cents),0) AS a, COALESCE(SUM(tip_cents),0) AS t FROM payments WHERE tab_id=? AND status='succeeded' AND channel<>'online'").get(tabId);
-      opts.kitchen.upsert([{ ...ticket, paid: true, collected: { method: p ? p.method : 'cash', at: now(), tabId, amount: (pay.a / 100).toFixed(2), tip: (pay.t / 100).toFixed(2), inPos: true } }]);
-    } catch (e) { console.error('[POS] could not update the kitchen ticket:', e.message); }
+      publish({ ...ticket, paid: true, refundState, collected: { method: p ? p.method : 'cash', at: now(), tabId, amount: (pay.a / 100).toFixed(2), tip: (pay.t / 100).toFixed(2), inPos: p?.channel!=='kitchen' } });
+    } catch (e) { if (verify) throw e; console.error('[POS] could not update the kitchen ticket:', e.message); }
   }
 
   /* ── online payments ──

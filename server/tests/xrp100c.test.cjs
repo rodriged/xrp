@@ -95,6 +95,24 @@ test('demo guests are isolated across writes, snapshots, events and staff update
  assert.equal(status.data[key][0].status,'ready');
  assert.deepEqual((await (await get(path,b)).json()).data[key],[]);
  assert.equal((await get(path+'&since='+status.rev,a)).status,204);
+ const login=await get('/pos/login',staff,{pin:env.POS_MANAGER_PIN});
+ const manager={...staff,Authorization:'Bearer '+(await login.json()).token};
+ const collection=await get('/kitchen/orders/ord_a/collect',manager,{method:'cash'});
+ assert.equal(collection.status,200);
+ const sale=(await collection.json()).sale;
+ assert.equal((await state(a))[0].paid,true);
+ const tab=await (await get('/pos/tabs/'+sale.tabId,manager)).json();
+ const pay=tab.payments.find(p=>p.channel==='kitchen');
+ const refund=await get('/pos/payments/'+pay.id+'/refund',manager,{
+   idem_key:'test-refund-phone',expected_refunded:0,amount_cents:pay.amount_cents+pay.tip_cents,reason:'return'});
+ assert.equal(refund.status,200);
+ await send(staff,{...first,status:'ready',refundState:'partial',paid:false});
+ const phone=(await state(a))[0];
+ assert.equal(phone.refundState,'full');
+ assert.equal(phone.paid,true);
+ assert.equal(phone.collected,undefined);
+ assert.equal((await state(staff))[0].refundState,'full');
+
  assert.deepEqual(await state(b),[]);
 });
 

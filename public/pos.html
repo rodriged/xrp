@@ -538,7 +538,13 @@ function renderTabCol() {
     return `<div class="line ${i.status === 'voided' ? 'voided' : ''}"><div class="top"><span>${i.qty} × ${esc(itemName(i.name))}</span><span>${money(i.unit_cents * i.qty)}</span></div>${meta ? `<div class="meta">${meta}</div>` : ''}${acts}</div>`;
   }).join('') : `<div class="empty">${t('noItems')}</div>`;
   const discRows = adjustments.map(a => `<div><span>${t('discount')} (${a.mode === 'percent' ? (a.value / 100) + '%' : money(a.value)}, ${esc(a.reason)})</span><span></span></div>`).join('');
-  const payRows = payments.filter(p => p.status === 'succeeded').map(p => `<div><span>${p.channel === 'online' ? t('online') + ' · ' : ''}${t(p.method)} ${p.tip_cents ? '(+' + money(p.tip_cents) + ' ' + t('tip').toLowerCase() + ')' : ''}</span><span>${money(p.amount_cents)}${isOpen ? '' : ` <button data-a="refund" data-pid="${p.id}" style="min-height:28px;padding:0 8px">${t('refund')}</button>`}</span></div>`).join('');
+  const txt = (en,es) => lang==='es' ? es : en;
+  const reviewRows = payments.filter(p=>p.status==='pending').map(p=>
+    `<div><span>${txt('Pending card','Tarjeta pendiente')} #${p.id} · ${money(p.amount_cents+p.tip_cents)}</span>
+    <button data-a="checkpay" data-pid="${p.id}">${txt('Check','Consultar')}</button>
+    <button data-a="cancelpay" data-pid="${p.id}">${t('cancelCard')}</button></div>`).join('') +
+    (S.user.role==='manager' && payments.length ? `<button data-a="reconcile">${txt('Reconcile payments','Conciliar pagos')}</button>` : '');
+  const payRows = payments.filter(p => p.status === 'succeeded').map(p => `<div><span>${p.channel === 'online' ? t('online') + ' · ' : ''}${t(p.method)} ${p.tip_cents ? '(+' + money(p.tip_cents) + ' ' + t('tip').toLowerCase() + ')' : ''}</span><span>${money(p.amount_cents)}${isOpen ? '' : ` <button data-a="refund" data-pid="${p.id}" style="min-height:28px;padding:0 8px">${p.refundPending ? txt('Check refund','Consultar reembolso') : t('refund')}</button>`}</span></div>`).join('');
   col.innerHTML = `<div class="col-head"><div style="flex:1"><b>${esc(tabTitle(tab))}</b>${statusBadge}${srcBadge(tab)}<br><small style="color:var(--smoke)">${tab.table_name ? esc(t('table') + ' ' + tab.table_name) + ' · ' : ''}${esc(tab.customer || '')} ${esc(t(tab.order_type === 'dine-in' ? 'dineIn' : tab.order_type))}</small></div>${isOpen ? `<button data-a="edit">${t('editTab')}</button>` : ''}</div>
     ${S.cfg.loyalty && (isOpen || S.cur.loyalty) ? `<div class="note" style="padding:8px 12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${S.cur.loyalty
       ? `<span>⭐ <b>${esc(S.cur.loyalty.name)}</b> · …${esc(S.cur.loyalty.last4)} · ${S.cur.loyalty.points} ${t('rwPoints')}${!isOpen && tab.loyalty_points ? ' · +' + tab.loyalty_points : ''}</span>${isOpen ? `<button data-a="rwuse" ${S.cur.loyalty.rewardsAvailable > 0 && hasActive ? '' : 'disabled'}>${t('rwUse')}</button><button data-a="rwdrop" ${adjustments.some(a => a.loyalty_points > 0) ? 'disabled' : ''}>${t('rwRemove')}</button>` : ''}`
@@ -546,7 +552,7 @@ function renderTabCol() {
     ${isOpen ? `<div style="padding:8px 12px 0"><input id="personIn" list="personList" placeholder="${t('personPh')}" value="${esc(S.person)}" maxlength="30"><datalist id="personList">${[...new Set(items.filter(i => i.person).map(i => i.person))].map(p => `<option value="${esc(p)}">`).join('')}</datalist></div>` : ''}
     <div class="lines">${lines}</div>
     <div class="totals"><div><span>${t('subtotal')}</span><span>${money(totals.subtotal)}</span></div>${discRows}${totals.discount ? `<div><span>${t('discount')}</span><span>-${money(totals.discount)}</span></div>` : ''}${totals.fee ? `<div><span>${t('fee')}</span><span>${money(totals.fee)}</span></div>` : ''}<div><span>${t('tax')}</span><span>${money(totals.tax)}</span></div>
-      <div class="grand"><span>${t('total')}</span><span>${money(totals.total)}</span></div>${payRows}${totals.paid ? `<div><span>${t('due')}</span><span>${money(totals.due)}</span></div>` : ''}</div>
+      <div class="grand"><span>${t('total')}</span><span>${money(totals.total)}</span></div>${payRows}${reviewRows}${totals.paid ? `<div><span>${t('due')}</span><span>${money(totals.due)}</span></div>` : ''}</div>
     <div class="btnrow">${isOpen ? `
       <button data-a="send" ${hasUnsent ? '' : 'disabled'} class="primary">${t('send')}</button>
       <button data-a="pay" class="gold" ${totals.payable > 0 ? '' : 'disabled'}>${t('pay')}</button>
@@ -568,6 +574,14 @@ $('tabCol').addEventListener('click', e => {
   else if (a === 'receipt') receiptModal(id);
   else if (a === 'voidtab') voidTabModal();
   else if (a === 'closezero') guard(async () => setCur(await withApproval(pn => api('POST', `/tabs/${id}/close`, pn ? { managerPin: pn } : {}))));
+  else if (a === 'reconcile' || a === 'checkpay' || a === 'cancelpay') guard(async () => {
+    const pid=Number(b.dataset.pid);
+    if (a==='cancelpay' && !confirm(t('cancelCard')+' #'+pid+'?')) return;
+    const d=a==='reconcile' ? await api('POST','/tabs/'+id+'/reconcile',{}) :
+      a==='checkpay' ? await api('GET','/payments/'+pid) : await api('POST','/payments/'+pid+'/cancel',{});
+    if (S.cur?.tab.id===id) setCur(d);
+    if (d.payments.some(p=>p.status==='pending')) toast(lang==='es'?'Pago pendiente':'Payment pending',true);
+  });
   else if (a === 'refund') refundModal(Number(b.dataset.pid));
   else if (a === 'rwadd') rewardsFind();
   else if (a === 'rwuse') rewardsUse();
@@ -665,25 +679,28 @@ function payModal() {
       try { const r = await api('POST', '/giftcards/balance', { code: st.giftCode }); st.giftCode = r.card.code; st.giftBal = r.card.balanceCents; const tip = tipFor(); if (st.amount + tip > st.giftBal) st.amount = Math.max(0, st.giftBal - tip); draw(); }
       catch (e) { $('pyErr').textContent = errText(e); }
     };
-    $('pyGo').onclick = () => { keep(); st.method === 'cash' ? payCash() : st.method === 'giftcard' ? payGift() : payCard(); };
+    $('pyGo').onclick = () => { if (st.busy) return; keep(); st.method === 'cash' ? payCash() : st.method === 'giftcard' ? payGift() : payCard(); };
   };
-  const bail = e => { $('pyErr').textContent = errText(e); st.busy = false; };
+  const bail = e => {
+    st.busy=false;
+    if ($('pyErr')) $('pyErr').textContent=errText(e); else toast(errText(e),true);
+  };
   const payCash = async () => {
     const tip = tipFor(); const tendered = st.tendered === '' ? st.amount + tip : toCents(st.tendered);
-    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/cash`, { idem_key: st.key, amount_cents: st.amount, tip_cents: tip, tendered_cents: tendered }); closeModal(); afterPay(d, t('cashPaid')); }
+    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/cash`, { idem_key: st.key, expected_payable: totals.payable, amount_cents: st.amount, tip_cents: tip, tendered_cents: tendered }); closeModal(); afterPay(d, t('cashPaid')); }
     catch (e) { bail(e); }
   };
   const payGift = async () => {
     if (!st.giftCode) { $('pyErr').textContent = t('err_gift_not_found'); return; }
-    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/giftcard`, { idem_key: st.key, code: st.giftCode, amount_cents: st.amount, tip_cents: tipFor() }); closeModal(); afterPay(d, t('giftPaid')); }
-    catch (e) { bail(e); st.key = uuid(); }
+    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/giftcard`, { idem_key: st.key, expected_payable: totals.payable, code: st.giftCode, amount_cents: st.amount, tip_cents: tipFor() }); closeModal(); afterPay(d, t('giftPaid')); }
+    catch (e) { bail(e); if (e.code==="card_not_started") st.key = uuid(); }
   };
   const payCard = async () => {
     const tip = tipFor(); if (!st.reader) { $('pyErr').textContent = t('err_reader_required'); return; }
     try { localStorage.setItem('ideal_pos_reader', st.reader); } catch (e) {}
     let p;
-    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/card`, { idem_key: st.key, amount_cents: st.amount, tip_cents: tip, reader_id: st.reader }); p = d.payment; }
-    catch (e) { bail(e); st.key = uuid(); return; }
+    try { st.busy = true; const d = await api('POST', `/tabs/${tab.id}/pay/card`, { idem_key: st.key, expected_payable: totals.payable, amount_cents: st.amount, tip_cents: tip, reader_id: st.reader }); p = d.payment; }
+    catch (e) { bail(e); if (e.code==="card_not_started") st.key = uuid(); return; }
     waitCard(p, tip);
   };
   const waitCard = (p, tip) => {
@@ -692,11 +709,23 @@ function payModal() {
     $('modalRoot').dataset.sticky = '1'; let alive = true;
     closeModal.hook = () => { alive = false; delete $('modalRoot').dataset.sticky; };
     if ($('wcSim')) $('wcSim').onclick = () => api('POST', `/payments/${p.id}/simulate`).catch(e => { $('wcErr').textContent = errText(e); });
-    $('wcCancel').onclick = async () => { try { await api('POST', `/payments/${p.id}/cancel`); } catch (e) {} alive = false; closeModal(); st.key = uuid(); const d = await api('GET', '/tabs/' + tab.id).catch(() => null); if (d) setCur(d); };
+    $('wcCancel').onclick = async () => {
+      try {
+        const d=await api('POST','/payments/'+p.id+'/cancel',{});
+        if (!alive) return;
+        closeModal(); setCur(d);
+        if (d.payment.status==='succeeded') toast(t('cardPaid'));
+      } catch(e) { if (alive) $('wcErr').textContent=errText(e); }
+    };
+    const later=document.createElement('button');
+    later.textContent=lang==='es'?'Consultar después':'Check later';
+    $('wcCancel').after(later);
+    later.onclick=()=>{closeModal();guard(async()=>setCur(await api('GET','/tabs/'+tab.id)));};
     const poll = async () => {
       if (!alive) return;
       try {
         const d = await api('GET', `/payments/${p.id}`);
+        if (!alive) return;
         if (d.payment.status === 'succeeded') { alive = false; closeModal(); afterPay(d, t('cardPaid')); return; }
         if (d.payment.status === 'failed' || d.payment.status === 'canceled') {
           alive = false; closeModal(); st.key = uuid(); setCur(d);
@@ -742,9 +771,30 @@ function refundModal(paymentId) {
     <label>${t('refundAmount')}</label><input id="rfAmt" inputmode="decimal" value="${(left / 100).toFixed(2)}"><label>${t('reason')}</label><input id="rfReason" maxlength="120"><div class="err" id="rfErr"></div>
     <div class="actions"><button id="rfNo">${t('cancel')}</button><button class="primary" id="rfOk">${t('confirm')}</button></div>`);
   $('rfNo').onclick = closeModal;
-  $('rfOk').onclick = async () => {
-    try { const d = await withApproval(pn => api('POST', `/payments/${paymentId}/refund`, { amount_cents: toCents($('rfAmt') ? $('rfAmt').value : '0'), reason: $('rfReason') ? $('rfReason').value.trim() : '', ...(pn ? { managerPin: pn } : {}) })); closeModal(); toast(t('refundDone')); setCur(await api('GET', '/tabs/' + S.cur.tab.id)); }
-    catch (e) { if (!(e instanceof ApiError && e.code === 'cancelled')) { if ($('rfErr')) $('rfErr').textContent = errText(e); else toast(errText(e), true); } }
+  const attempt=p.refundPending, requestId=attempt?.request_id || uuid(), tabId=S.cur.tab.id;
+  if (attempt) {
+    $('rfAmt').value=(attempt.amount/100).toFixed(2);
+    $('rfReason').value=attempt.reason;
+    $('rfAmt').disabled=$('rfReason').disabled=true;
+    $('rfOk').textContent=lang==='es'?'Consultar reembolso':'Check refund';
+  }
+  const submit=$('rfOk');
+  submit.onclick = async () => {
+    if (submit.disabled) return;
+    submit.disabled=true;
+    const body={idem_key:requestId,expected_refunded:done,amount_cents:toCents($('rfAmt').value),reason:$('rfReason').value.trim()};
+    try {
+      const d=await withApproval(pn=>api('POST','/payments/'+paymentId+'/refund',{...body,...(pn?{managerPin:pn}:{})}));
+      closeModal(); toast(t('refundDone')); if (S.cur?.tab.id===tabId) setCur(d);
+    } catch(e) {
+      if (e.code!=='cancelled') {
+        if ($('rfErr')) $('rfErr').textContent=errText(e); else toast(errText(e),true);
+        if (['refund_pending','request_conflict','offline'].includes(e.code)) {
+          const d=await api('GET','/tabs/'+tabId).catch(()=>null);
+          if (d && S.cur?.tab.id===tabId) setCur(d);
+        }
+      }
+    } finally { submit.disabled=false; }
   };
 }
 function localDayBounds(str) { const [y, m, d] = str.split('-').map(Number); const a = new Date(y, m - 1, d); const b = new Date(y, m - 1, d + 1); return [a.getTime(), b.getTime()]; }
