@@ -156,6 +156,7 @@
     <button id="btnRewards" class="hidden" data-i18n="rewards">Rewards</button>
     <button id="btnInv" class="hidden" data-i18n="invoices">Invoices</button>
     <button id="btnGift" class="hidden" data-i18n="giftCards">Gift cards</button>
+    <button id="btnAudit" class="hidden">Audit</button>
     <button id="btnReports" class="hidden" data-i18n="reports">Reports</button>
     <button id="btnStock" class="hidden" data-i18n="stock">Stock</button>
     <button id="btnStaff" class="hidden" data-i18n="staff">Staff</button>
@@ -426,7 +427,9 @@ async function enterApp() {
   S.menu = await api('GET', '/menu');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   posTitle($('hdrTitle'), me.venueName, 'light');
-  const mgr = me.user.role === 'manager'; $('btnReports').classList.toggle('hidden', !(mgr || (me.perms || []).includes('reports'))); $('btnGift').classList.toggle('hidden', !me.giftCards); $('btnInv').classList.toggle('hidden', !me.invoices); $('btnRewards').classList.toggle('hidden', !(me.loyalty && mgr)); $('btnStaff').classList.toggle('hidden', !mgr); $('btnStock').classList.toggle('hidden', !(me.inventory && mgr)); $('btnEmp').classList.toggle('hidden', !(me.employees && mgr)); $('btnAnalytics').classList.toggle('hidden', !(me.analytics && (mgr || (me.perms || []).includes('reports')))); $('btnClock').classList.toggle('hidden', !me.employees); if (me.employees) loadClock();
+  const mgr = me.user.role === 'manager'; $('btnAudit').classList.toggle('hidden', !mgr);
+  $('btnAudit').textContent = lang === 'es' ? 'Auditoría' : 'Audit';
+  $('btnReports').classList.toggle('hidden', !(mgr || (me.perms || []).includes('reports'))); $('btnGift').classList.toggle('hidden', !me.giftCards); $('btnInv').classList.toggle('hidden', !me.invoices); $('btnRewards').classList.toggle('hidden', !(me.loyalty && mgr)); $('btnStaff').classList.toggle('hidden', !mgr); $('btnStock').classList.toggle('hidden', !(me.inventory && mgr)); $('btnEmp').classList.toggle('hidden', !(me.employees && mgr)); $('btnAnalytics').classList.toggle('hidden', !(me.analytics && (mgr || (me.perms || []).includes('reports')))); $('btnClock').classList.toggle('hidden', !me.employees); if (me.employees) loadClock();
   await loadStock(); await refreshTabs(); renderAll();
   clearInterval(enterApp.timer); enterApp.timer = setInterval(() => { if (!$('modalRoot').classList.contains('hidden')) return; refreshTabs().then(() => { renderTabList(); }).catch(() => {}); loadStock().then(renderMenu); }, 10000);
 }
@@ -792,6 +795,70 @@ function reportsModal(mode) {
   };
   run();
 }
+$('btnAudit').onclick = function auditModal() {
+  const tr = (en,es) => lang === 'es' ? es : en;
+  const unknown = tr('Unassigned','Sin asignar');
+  const modal = showModal(`<h3>${tr('Audit trail','Auditoría')}</h3>
+    <div class="row"><label>${tr('Local date','Fecha local')} <input id="auDate" type="date" value="${rpDate(new Date())}"></label>
+    <select id="auActor" aria-label="${tr('Employee','Empleado')}"></select>
+    <select id="auAction" aria-label="${tr('Event','Evento')}"></select></div>
+    <div class="actions"><button id="auRefresh">${tr('Refresh','Actualizar')}</button>
+    <button id="auCSV">CSV · ${tr('this page','esta página')}</button>
+    <button id="auClose">${t('close')}</button></div>
+    <div id="auRows" aria-live="polite"></div>
+    <button id="auMore">${tr('Older events','Eventos anteriores')}</button>`);
+  $('auClose').onclick = closeModal;
+  const date = $('auDate'), actor = $('auActor'), action = $('auAction');
+  const rows = $('auRows'), csv = $('auCSV'), more = $('auMore');
+  let seq = 0;
+  async function load(before) {
+    const request = ++seq;
+    more.disabled = csv.disabled = true;
+    rows.textContent = '…';
+    if (!date.value) { rows.textContent = tr('Choose a date','Elige una fecha'); return; }
+    const start = new Date(date.value+'T00:00:00'), end = new Date(start);
+    end.setDate(end.getDate()+1);
+    const params = new URLSearchParams({start:+start,end:+end});
+    if (actor.value) params.set('actor',actor.value);
+    if (action.value) params.set('action',action.value);
+    if (before) params.set('before',before);
+    try {
+      const data = await api('GET','/audit?'+params);
+      if (!modal.isConnected || request !== seq) return;
+      const who = actor.value, what = action.value;
+      actor.innerHTML = `<option value="">${tr('All employees','Todo el personal')}</option><option value="0">${unknown}</option>`+
+        data.users.map(u=>`<option value="${u.id}">${esc(u.name)} #${u.id}</option>`).join('');
+      actor.value = who;
+      action.innerHTML = `<option value="">${tr('All events','Todos los eventos')}</option>`+
+        data.actions.map(a=>`<option value="${esc(a)}">${esc(a.replaceAll('_',' '))}</option>`).join('');
+      action.value = what;
+      rows.innerHTML = data.events.map(e=>{
+        const info = [e.tab && 'Tab #'+e.tab, e.method, e.amount != null && money(e.amount),
+          e.total != null && tr('Total ','Total ')+money(e.total), e.tip != null && tr('Tip ','Propina ')+money(e.tip),
+          e.percent != null && e.percent+'%', e.subject, e.pinChanged && tr('PIN changed','PIN cambiado'),
+          e.approver && tr('Approved by ','Aprobó ')+e.approver].filter(Boolean);
+        return `<p><b>${esc(e.action.replaceAll('_',' '))}</b> · #${e.id} · ${new Date(e.ts).toLocaleTimeString()}<br>
+          ${esc(e.actor || unknown)} <br>${esc(info.join(' · '))}</p>`;
+      }).join('') || tr('No events','Sin eventos');
+      more.disabled = !data.next;
+      more.onclick = () => { modal.scrollTop=0; load(data.next); };
+      csv.disabled = !data.events.length;
+      csv.onclick = () => {
+        const cell = value => {
+          const s = String(value ?? '').replace(/[\r\n\t]/g,' ');
+          return '"' + (/^\s*[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"','""') + '"';
+        };
+        const lines = data.events.map(e=>[e.id,new Date(e.ts).toISOString(),e.action,e.actor,e.approver,
+          e.tab,e.method,e.amount,e.tip,e.total,e.percent,e.subject,e.pinChanged].map(cell).join(','));
+        rpCsvDownload('audit-'+date.value+'-'+data.events[0].id+'.csv',
+          ['ID,UTC,Event,Actor,Approver,Tab,Method,Amount cents,Tip cents,Total cents,Percent,Subject,PIN changed',...lines]);
+      };
+    } catch(e) { if (request === seq) rows.textContent = errText(e); }
+  }
+  date.onchange = () => { action.value=''; load(); };
+  actor.onchange = action.onchange = $('auRefresh').onclick = () => load();
+  load();
+};
 $('btnReports').onclick = () => reportsModal('summary');
 /* ═══════════ employees: time clock and manager tools (EMPLOYEES=on) ═══════════ */
 const EM = { from: null, to: null, week: null };

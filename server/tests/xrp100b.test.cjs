@@ -135,3 +135,33 @@ test('legacy manager and cashier retain their PINs and restricted roles survive 
     assert.equal((await b.api(await b.login(pin),'/me')).user.role,role);
   await b.api(a.owner,'/me',undefined,401);
 });
+
+test('audit requires manager, limits disclosure and pages by event ID',async t=>{
+  const {api,login,owner,add,db}=await fixture(t);
+  const id=await add('cashier','578912');
+  const cashier=await login('578912');
+  const url='/audit?start=100&end=200';
+  await api('',url,undefined,401);
+  await api(cashier,url,undefined,403);
+  await api(owner,url+'&before=-1',undefined,400);
+  await api(owner,'/audit?start=1&end=999999999',undefined,400);
+  await api(owner,url+'&action=bad%27',undefined,400);
+  const insert=db.prepare('INSERT INTO audit(ts,user_id,action,detail) VALUES(?,?,?,?)');
+  for(let i=0;i<51;i++) insert.run(100,id,'refund',JSON.stringify({
+    amount:i,approved_by:1,reason:'SECRET',payment:'SECRET',error:'SECRET',pin:'SECRET'
+  }));
+  insert.run(200,id,'refund','{}');
+  insert.run(120,null,'login_failed','malformed');
+  const path=url+'&actor='+id+'&action=refund';
+  const first=await api(owner,path);
+  assert.equal(first.events.length,50);
+  assert.equal(first.events[0].amount,50);
+  assert.match(first.events[0].approver,/#1$/);
+  assert.doesNotMatch(JSON.stringify(first),/SECRET/);
+  const last=await api(owner,path+'&before='+first.next);
+  assert.deepEqual(last.events.map(x=>x.amount),[0]);
+  assert.equal(last.next,null);
+  assert.equal((await api(owner,url+'&actor=0')).events.length,1);
+  await api(cashier,'/logout',{});
+  assert.equal(db.prepare("SELECT user_id FROM audit WHERE action='logout'").get().user_id,id);
+});

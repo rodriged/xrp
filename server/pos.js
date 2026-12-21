@@ -164,6 +164,7 @@ function mountPos(app, opts = {}) {
   const taxOf = cents => Math.floor((cents * TAX_BP + 5000) / 10000);   // integer round-half-up
   const now = () => Date.now();
   const q = (sql) => db.prepare(sql);
+  db.exec("CREATE INDEX IF NOT EXISTS audit_ts ON audit(ts)");
   const audit = (userId, action, detail) =>
     q('INSERT INTO audit(ts,user_id,action,detail) VALUES(?,?,?,?)').run(now(), userId || null, action, detail ? JSON.stringify(detail) : null);
 
@@ -340,12 +341,12 @@ function mountPos(app, opts = {}) {
     if (!/^\d{4,8}$/.test(pin)) throw new HttpError(403, 'manager_approval_required', 'A manager must approve this.');
     if (lockedOut(req.ip)) throw new HttpError(429, 'locked', 'Too many wrong PINs. Try again in a few minutes.');
     const m = findUserByPin(pin, 'manager');
-    if (!m) { noteFailure(req.ip); throw new HttpError(403, 'manager_approval_required', 'That manager PIN was not accepted.'); }
+    if (!m) { noteFailure(req.ip); audit(req.user.id, 'approval_failed'); throw new HttpError(403, 'manager_approval_required', 'That manager PIN was not accepted.'); }
     return m.id;
   }
   const needManager = (req, perm) => { if (req.user.role === 'manager' || (perm && emp && emp.has(req.user.id, perm))) return; throw new HttpError(403, 'manager_only', 'Managers only.'); };
 
-  router.post('/logout', (req, res) => { sessions.delete(req.token); res.json({ ok: true }); });
+  router.post('/logout', (req, res) => { sessions.delete(req.token); audit(req.user.id, 'logout'); res.json({ ok: true }); });
   router.get('/me', (req, res) => res.json({
     user: req.user, venueName: opts.venueName || 'Café', taxRate: TAX_BP / 10000,
     giftCards: !!gift, delivery: !!drivers, employees: !!emp, analytics: !!an, perms: emp && typeof req.user.id === 'number' ? emp.perms(req.user.id) : [], inventory: !!stock, invoices: !!opts.invoices && !!opts.invoices.enabled, loyalty: loy ? { rewardPoints: loy.rewardPoints, rewardCents: loy.rewardCents, pointsPerDollar: loy.pointsPerDollar } : null, kitchen: !!opts.kitchen, cardEnabled: !!opts.stripe, textReceipts: !!opts.sendSms, testMode: !!opts.testMode,
@@ -620,7 +621,7 @@ function mountPos(app, opts = {}) {
       await opts.stripe.terminal.readers.processPaymentIntent(readerId, { payment_intent: pi.id });
     } catch (e) {
       q("UPDATE payments SET status='failed', failure=?, updated_at=? WHERE id=?").run(String(e.message).slice(0, 200), now(), pid);
-      audit(req.user.id, 'pay_card_error', { tab: tab.id, payment: pid, error: e.message });
+      audit(req.user.id, 'pay_card_error', { tab: tab.id, payment: pid });
       throw new HttpError(502, 'card_error', e.message);
     }
     audit(req.user.id, 'pay_card_started', { tab: tab.id, payment: pid, amount, tip, reader: readerId });
@@ -871,6 +872,11 @@ function mountPos(app, opts = {}) {
   }
 
   /* ── manager: reports and staff ────────────────── */
+  router.get('/audit', wrap((req, res) => {
+    needManager(req);
+    res.json(require('./audit.cjs')(db, req.query, bad));
+  }));
+
   router.get('/reports/summary', wrap((req, res) => {
     needManager(req, 'reports');
     const from = Number(req.query.from), to = Number(req.query.to);
