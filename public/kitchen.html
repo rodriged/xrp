@@ -749,18 +749,34 @@
     }
 
     /* ── Counter payments → POS ──────────────────────────────
-       With Live Sync + the staff key, Cash / Card asks the server to record the sale in the POS
-       (priced by the server from the menu), so it is in the sales reports and the cash drawer.
-       Without a server connection, or with the POS off, the ticket is marked paid here only. */
+       Only a confirmed POS response can change the displayed payment state. */
     const payBusy = new Set();
+    let paymentSession = null;
+    function endPaymentSession() {
+      const old=paymentSession;
+      paymentSession=null;
+      if (old) fetch(old.url+'/pos/logout',{method:'POST',headers:{Authorization:'Bearer '+old.token},keepalive:true}).catch(()=>{});
+    }
     async function posCall(path, body) {
-      const s = window.IdealSync;
-      if (!(s && s.enabled && s.url && s.key)) return { offline: true };
+      const session=paymentSession;
+      if (!session) return {status:401};
       try {
-        const r = await fetch(s.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-key': s.key }, body: JSON.stringify(body || {}) });
-        const j = await r.json().catch(() => ({}));
-        return r.ok ? { ok: true, j } : { status: r.status, code: j.error, message: j.message || j.error || ('Error ' + r.status) };
-      } catch (e) { return { offline: true }; }
+        const r = await fetch(session.url + path, {method:'POST',redirect:'error',
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.token},
+          body:JSON.stringify(body || {})});
+        const j = await r.json().catch(()=>({}));
+        if (session!==paymentSession) return {offline:true};
+        return r.ok ? {ok:true,j} : {status:r.status,message:j.message};
+      } catch { return {offline:true}; }
+    }
+    function paymentProblem(r,btn) {
+      if (btn) btn.disabled=false;
+      if (r.status===401) {
+        khSignOut();
+        khEl('khErr').textContent=currentLang==='es'?'Ingresa tu PIN de nuevo.':'Sign in again with your PIN.';
+        return;
+      }
+      showToast(r.message || (currentLang==='es'?'Sin confirmación. Verifica el POS antes de reintentar.':'Not confirmed. Check POS before retrying.'),'#F87171');
     }
     function adoptOrder(next) {                      // take the server's copy of the ticket
       const all = loadOrders(); const i = all.findIndex(o => o.id === next.id);
@@ -770,42 +786,29 @@
     async function collectAtCounter(order, method, btn) {
       if (payBusy.has(order.id)) return; payBusy.add(order.id);
       if (btn) btn.disabled = true;
-      const how = t(method === 'card' ? 'payCard' : 'payCash');
       const r = await posCall('/kitchen/orders/' + encodeURIComponent(order.id) + '/collect', { method });
       payBusy.delete(order.id);
-      if (r.ok) {
+      if (r.ok && r.j.order?.id===order.id && r.j.order.paid===true && r.j.order.collected?.tabId && r.j.sale?.tabId===r.j.order.collected.tabId) {
         adoptOrder(r.j.order);
         const c = r.j.order.collected || {};
-        showToast(t('toastPaidPos')(order.orderNum, how, c.amount || '', c.tabId || ''), '#3CB371');
+        showToast(t('toastPaidPos')(order.orderNum, t(c.method==='card'?'payCard':'payCash'), c.amount || '', c.tabId || ''), '#3CB371');
         if (r.j.giftUnverified) showToast(t('toastGiftUnverified'), '#F59E0B');
         return;
       }
-      if (r.offline || r.code === 'pos_off' || r.code === 'not_found') {   // no server / no POS / ticket never reached the server: mark it on the ticket only
-        const all = loadOrders(); const o = all.find(x => x.id === order.id) || order;
-        o.paid = true; o.collected = { method, at: Date.now() };
-        orders = all; saveOrders(orders); render();
-        showToast(t('toastPaid')(order.orderNum, how) + ' · ' + t('toastNotInPos'), '#F59E0B');
-        return;
-      }
-      if (btn) btn.disabled = false;
-      showToast(r.message, '#F87171');              // e.g. item no longer on the menu → ring it up in the POS
+      paymentProblem(r,btn);
     }
-    async function undoCollect(order, btn) {
-      if (payBusy.has(order.id)) return; payBusy.add(order.id);
-      if (btn) btn.disabled = true;
-      const inPos = order.collected && order.collected.tabId;
-      const r = inPos ? await posCall('/kitchen/orders/' + encodeURIComponent(order.id) + '/uncollect') : { local: true };
+    async function undoCollect(order,btn) {
+      if (payBusy.has(order.id)) return;
+      payBusy.add(order.id);
+      if (btn) btn.disabled=true;
+      const r=await posCall('/kitchen/orders/'+encodeURIComponent(order.id)+'/uncollect');
       payBusy.delete(order.id);
-      if (r.ok) { adoptOrder(r.j.order); showToast(t('toastUnpaidPos')(order.orderNum), '#F59E0B'); return; }
-      if (r.local) {
-        const all = loadOrders(); const o = all.find(x => x.id === order.id) || order;
-        delete o.collected; o.paid = false;
-        orders = all; saveOrders(orders); render();
-        showToast(t('toastUnpaid')(order.orderNum), '#F59E0B');
+      if (r.ok && r.j.order?.id===order.id && r.j.order.paid===false && r.j.undo?.already===false) {
+        adoptOrder(r.j.order);
+        showToast(t('toastUnpaidPos')(order.orderNum),'#F59E0B');
         return;
       }
-      if (btn) btn.disabled = false;
-      showToast(r.offline ? t('toastUndoOffline') : r.message, '#F87171');
+      paymentProblem(r,btn);
     }
 
     function loadServiceCalls() {
@@ -1106,8 +1109,8 @@
       const due = order.payment === 'pay-at-counter' && Number(order.dueAtCounter) > 0 ? '$' + Number(order.dueAtCounter).toFixed(2) : tot;
       // Unpaid tickets get Cash / Card buttons; once collected the line turns green with Undo.
       const closed = order.status === 'cancelled';
-      const payBtns = closed ? '' : `<button class="action-btn pay-btn" data-action="paid-cash" data-id="${esc(order.id)}">${esc(t('payCash'))}</button><button class="action-btn pay-btn" data-action="paid-card" data-id="${esc(order.id)}">${esc(t('payCard'))}</button>`;
-      const undoBtn = closed ? '' : `<button class="action-btn pay-btn pay-undo" data-action="unpay" data-id="${esc(order.id)}">${esc(t('payUndo'))}</button>`;
+      const payBtns = closed || !['cashier','manager'].includes(paymentSession?.role) ? '' : `<button class="action-btn pay-btn" data-action="paid-cash" data-id="${esc(order.id)}">${esc(t('payCash'))}</button><button class="action-btn pay-btn" data-action="paid-card" data-id="${esc(order.id)}">${esc(t('payCard'))}</button>`;
+      const undoBtn = closed || paymentSession?.role!=='manager' || order.collected?.inPos || !order.collected?.tabId ? '' : `<button class="action-btn pay-btn pay-undo" data-action="unpay" data-id="${esc(order.id)}">${esc(t('payUndo'))}</button>`;
       const counterHow = order.collected ? t(order.collected.method === 'card' ? 'payCard' : 'payCash') : '';
       const payLine = !order.payment ? ''
         : order.payment === 'pos' ? `<div class="card-pay due"><span>${esc(t('payPos'))}</span><span class="pay-amt">${esc(tot)}</span></div>`
@@ -2385,7 +2388,7 @@
       { id:'guests',   ic:'🎉', btn:'guestPanelBtn',     count:'guestCount' },
     ];
     let khUser = null, khPin = '', khFromHome = null;
-    try { khUser = JSON.parse(sessionStorage.getItem('kitchen_staff') || 'null'); } catch (e) {}
+
     const khNum = id => { const e = khEl(id); if (!e || e.hidden || e.style.display === 'none') return 0; const n = parseInt(e.textContent, 10); return n > 0 ? n : 0; };
     const khShown = id => { const b = khEl(id); return !!b && b.style.display !== 'none'; };
 
@@ -2438,21 +2441,26 @@
     async function khSubmit() {
       const pin = khPin, url = khSync(); if (pin.length < 4 || !url) return;
       try {
-        const r = await fetch(url + '/pos/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+        const r = await fetch(url + '/pos/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, screen:'kitchen' }) });
         const j = await r.json().catch(() => ({}));
         khPin = ''; khDots();
         if (!r.ok) { khEl('khErr').textContent = r.status === 401 ? kt('wrong') : (j.message || j.error || ('Error ' + r.status)); return; }
-        // The PIN only unlocks this screen: end the POS session right away.
-        fetch(url + '/pos/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + j.token } }).catch(() => {});
-        if (!j.user || !['manager','cashier','kitchen'].includes(j.user.role)) { khEl('khErr').textContent = currentLang==='es' ? 'Acceso a cocina denegado.' : 'Kitchen access denied.'; return; }
-        khUser = { name: j.user.name, role: j.user.role };
-        try { sessionStorage.setItem('kitchen_staff', JSON.stringify(khUser)); } catch (e) {}
+        if (!j.token || !['manager','cashier','kitchen'].includes(j.user?.role)) {
+          if (j.token) fetch(url+'/pos/logout',{method:'POST',headers:{Authorization:'Bearer '+j.token}}).catch(()=>{});
+          khEl('khErr').textContent=currentLang==='es'?'Acceso a cocina denegado.':'Kitchen access denied.';
+          return;
+        }
+        endPaymentSession();
+        khUser={name:j.user.name,role:j.user.role};
+        paymentSession={url,token:j.token,role:j.user.role};
+        render();
         khShowHome();
       } catch (e) { khPin = ''; khDots(); khEl('khErr').textContent = kt('offline'); }
     }
     function khSignOut() {
+      endPaymentSession();
       khUser = null; try { sessionStorage.removeItem('kitchen_staff'); } catch (e) {}
-      if (window.XRP_STAGE) { sessionStorage.removeItem('ideal_stage_staff'); location.reload(); return; }
+      render();
       document.querySelectorAll('.service-panel.open').forEach(pn => { const c = pn.querySelector('.service-panel-close'); if (c) c.click(); });
       khFromHome = null; khEl('khHome').hidden = true; khStart();
     }
@@ -2495,6 +2503,8 @@
       if (h2) { const im = new Image(); im.className = 'kh-card-logo'; im.src = KH_LOGO; im.alt = khVenueName(); h2.replaceWith(im); }
       const tl = document.querySelector('#khLogin .kh-top .kitchen-logo'); if (tl) tl.style.visibility = 'hidden';
     })();
+    window.addEventListener('pagehide',endPaymentSession);
+    window.addEventListener('pageshow',e=>{ if(e.persisted) khSignOut(); });
     khStart();
 
     /* ══════════════════════════════════════════

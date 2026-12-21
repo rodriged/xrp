@@ -752,10 +752,10 @@ const pos = mountPos(app, {
 
 /* ══════════════════════════════════════════
    KITCHEN "Cash / Card" → POS SALE
-   The kitchen screen's buttons on a pay-at-counter ticket. Staff key (same as menu editing).
+   The kitchen screen's buttons on a pay-at-counter ticket. Employee session required.
    The server takes the ticket from its own Live Sync copy and prices it from the menu, records a
    closed POS tab with the payment (so it is in the sales reports and the cash drawer), then marks the
-   ticket paid for every screen. Undo voids that sale. Without the POS, the kitchen marks it on the ticket only.
+   ticket paid for every screen. Undo voids that sale. No local payment fallback.
    ══════════════════════════════════════════ */
 const KITCHEN_KEY = 'soreal_kitchen_orders';
 /** What the POS needs from a kiosk ticket, checked by the server: coupon (by code), gift card part (by the card's ledger), tip. */
@@ -773,6 +773,15 @@ if (pos.enabled) posHooks.onTicket = (prev, next) => {
     else if (next.status === 'cancelled' && (!prev || prev.status !== 'cancelled')) pos.ticketCancelled(next.id);
   } catch (e) { console.warn(`[POS] ticket ${next.orderNum || next.id} not added to the POS: ${e.message}`); }
 };
+function paymentAccess(undo) {
+  return (req,res,next)=>{
+    if (!pos.enabled) return res.status(503).json({error:'pos_off',message:'POS unavailable.'});
+    pos.authenticate(req,res,()=>{
+      if (req.user.role==='manager' || (!undo && req.user.role==='cashier')) return next();
+      res.status(403).json({error:'role_denied',message:undo?'Manager required.':'Cashier or manager required.'});
+    });
+  };
+}
 function kitchenTicket(req, res) {
   if (!pos.enabled) { res.status(503).json({ error: 'pos_off', message: 'The POS is not turned on, so this was not recorded as a sale.' }); return null; }
   const order = sync.list(posSyncVenue, KITCHEN_KEY).find(o => o.id === req.params.id);
@@ -780,27 +789,34 @@ function kitchenTicket(req, res) {
   return order;
 }
 const kitchenFail = (res, e) => res.status(e.status || 500).json({ error: e.code || 'server_error', message: e.status ? e.message : 'Something went wrong.' });
-app.post('/kitchen/orders/:id/collect', requireMenuStaff, (req, res) => {
+app.post('/kitchen/orders/:id/collect', paymentAccess(false), (req, res) => {
   const order = kitchenTicket(req, res); if (!order) return;
   try {
     const method = req.body && req.body.method;
     if (order.payment === 'pos') return res.status(409).json({ error: 'pos_tab', message: 'This order is a POS tab: take payment in the POS.' });
     if (order.paid && !order.collected && order.payment !== 'pay-at-counter') return res.status(409).json({ error: 'paid_online', message: 'This order was already paid online.' });
+    if (order.payment !== 'pay-at-counter' || order.status==='cancelled')
+      return res.status(409).json({error:'not_collectible',message:'Check the ticket in POS.'});
     const x = ticketExtras(order);           // a gift card part-payment only counts if the card's own ledger shows it for this order
-    const r = pos.kitchenSale(order, method, x);
+    const r = pos.kitchenSale(order, method, x, req.user.id);
     const updated = { ...order, paid: true, collected: { method: r.method, at: Date.now(), tabId: r.tabId, amount: (r.amountCents / 100).toFixed(2), tip: (r.tipCents / 100).toFixed(2), ...(r.inPos ? { inPos: true } : {}) } };
     if (r.already && order.collected) updated.collected = order.collected;
-    sync.upsert(posSyncVenue, KITCHEN_KEY, [updated]);
+    if (!sync.upsert(posSyncVenue, KITCHEN_KEY, [updated]))
+      return res.status(503).json({error:'sync_failed',message:'Verify the sale in POS before retrying.'});
     res.json({ order: updated, sale: r, giftUnverified: x.giftUnverified });
   } catch (e) { kitchenFail(res, e); }
 });
-app.post('/kitchen/orders/:id/uncollect', requireMenuStaff, (req, res) => {
+app.post('/kitchen/orders/:id/uncollect', paymentAccess(true), (req, res) => {
   const order = kitchenTicket(req, res); if (!order) return;
   try {
-    const r = pos.kitchenUndo(order.id);
+    if (order.payment!=='pay-at-counter' || !order.collected?.tabId || order.collected.inPos)
+      return res.status(409).json({error:'no_kitchen_sale',message:'Check this payment in POS.'});
+    const r = pos.kitchenUndo(order.id, req.user.id);
+    if (r.already) return res.status(409).json({error:'check_pos',message:'Verify the payment in POS.'});
     const { collected, ...rest } = order;
     const updated = { ...rest, paid: false };
-    sync.upsert(posSyncVenue, KITCHEN_KEY, [updated]);
+    if (!sync.upsert(posSyncVenue, KITCHEN_KEY, [updated]))
+      return res.status(503).json({error:'sync_failed',message:'Verify the sale in POS before retrying.'});
     res.json({ order: updated, undo: r });
   } catch (e) { kitchenFail(res, e); }
 });

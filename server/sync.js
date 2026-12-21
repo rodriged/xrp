@@ -142,7 +142,7 @@ function mountSync(app, options = {}) {
       && Buffer.byteLength(JSON.stringify(item)) <= MAX_ITEM_BYTES;
   }
 
-  function applyOp(v, op, staff) {
+  function applyOp(v, op, staff, internal=false) {
     const key = op && op.key;
     if (typeof key !== 'string') return { error: 'missing key' };
 
@@ -155,6 +155,13 @@ function mountSync(app, options = {}) {
       for (const item of upserts) {
         if (!validItem(item, spec.prefix)) continue;
         const existing = byId.get(item.id);
+        // Device sync may update preparation status, never settle a counter ticket.
+        if (!internal && key==='soreal_kitchen_orders' && (existing?.payment || item.payment)==='pay-at-counter') {
+          item.payment='pay-at-counter';
+          item.paid=existing?.paid===true;
+          if (existing?.collected) item.collected=existing.collected;
+          else delete item.collected;
+        }
         if (staff) {
           byId.set(item.id, item); changed = true; notify(key, existing, item);
         } else if (!existing) {
@@ -268,7 +275,7 @@ function mountSync(app, options = {}) {
   function upsert(venue, key, items) {
     if (!enabled || !Object.prototype.hasOwnProperty.call(venues, venue) || !LIST_KEYS[key]) return false;
     const v = store[venue];
-    const r = applyOp(v, { key, upsert: items }, true);
+    const r = applyOp(v, { key, upsert: items }, true, true);
     if (r.changed) { v.rev++; scheduleSave(); broadcast(venue, [key], v.rev); }
     return !!r.changed;
   }

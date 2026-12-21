@@ -297,6 +297,7 @@ function mountPos(app, opts = {}) {
     if (user.salt?.startsWith('limited-') && !['waiter','kitchen'].includes(user.role))
       throw new HttpError(403,'profile_missing','Staff profile unavailable.');
     issue(token,user);
+    if (req.body.screen === 'kitchen') sessions.get(token).kitchenOnly = true;
     res.set('Cache-Control','no-store');
     audit(typeof user.id === 'number' ? user.id : null, 'login', user.role === 'driver' ? { driver: user.name } : undefined);
     res.json({ token, user: { id: user.id, name: user.name, role: user.role } });
@@ -310,7 +311,7 @@ function mountPos(app, opts = {}) {
   }
 
   // Everything below needs a signed-in user.
-  router.use((req, res, next) => {
+  function authenticate(req,res,next) {
     const h = req.get('authorization') || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : '';
     const s = touch(token);
@@ -318,6 +319,14 @@ function mountPos(app, opts = {}) {
     req.user = {id:s.userId,name:s.name,role:s.role,owner:s.userId===profiles.owner};
     req.token = token;
     res.set('Cache-Control','no-store');
+    req.kitchenOnly = !!s.kitchenOnly;
+    next();
+  }
+  router.use(authenticate);
+  router.use((req,res,next)=>{
+    if (req.kitchenOnly && !(req.method==='POST' && req.path==='/logout'))
+      return res.status(403).json({error:'kitchen_session_only'});
+    const s=req.user;
     if (!access.allowed(s.role,req.method,req.path) || (s.role==='waiter' && req.body?.force))
       return res.status(403).json({error:'role_denied',message:'This action is unavailable for your role.'});
     next();
@@ -1068,11 +1077,13 @@ function mountPos(app, opts = {}) {
   }
 
   /** Cash / Card on the kitchen screen: pays the ticket's tab (opening it first if needed). */
-  function kitchenSale(order, method, o = {}) {
+  function kitchenSale(order, method, o, employeeId) {
     if (!['cash', 'card'].includes(method)) throw bad('bad_method', 'Choose cash or card.');
     const tabId = ticketToTab(order, o).tabId;
     const tab = q('SELECT * FROM tabs WHERE id=?').get(tabId);
     const tt = tabTotals(tabId);
+    if (q("SELECT 1 FROM payments WHERE tab_id=? AND status='pending'").get(tabId))
+      throw new HttpError(409,'payment_pending','Check the pending payment in POS first.');
     const kp = q("SELECT * FROM payments WHERE tab_id=? AND channel IN ('kitchen','pos') AND method IN ('cash','card') AND status='succeeded' ORDER BY id DESC LIMIT 1").get(tabId);
     if (tab.status === 'paid' || tt.due === 0)               // a second tap, another screen, or already paid in the POS
       return { tabId, method: kp ? kp.method : method, amountCents: kp ? kp.amount_cents : 0, tipCents: kp ? kp.tip_cents : 0, totalCents: tt.total, already: true, inPos: !!(kp && kp.channel === 'pos') };
@@ -1081,13 +1092,13 @@ function mountPos(app, opts = {}) {
     try {
       addPay(tabId, { method, amount, tip, key: extOf(order.id) + ':' + tabId + ':' + t, channel: 'kitchen' }, t);
       q("UPDATE tabs SET status='paid', closed_at=? WHERE id=?").run(t, tabId);
-      audit(null, 'kitchen_collect', { tab: tabId, order: order.orderNum, method, amount, tip });
+      audit(employeeId, 'kitchen_collect', { tab: tabId, order: order.orderNum, method, amount, tip });
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     return { tabId, method, amountCents: amount, tipCents: tip, giftCents: tt.paid, totalCents: tt.total, already: false };
   }
   /** Undo on the kitchen screen: cancels the kitchen-screen payment and puts the tab back to open. */
-  function kitchenUndo(orderId) {
+  function kitchenUndo(orderId, employeeId) {
     const tab = liveTabFor(orderId);
     if (!tab) return { already: true };
     const kpays = q("SELECT * FROM payments WHERE tab_id=? AND channel='kitchen' AND status='succeeded'").all(tab.id);
@@ -1101,7 +1112,7 @@ function mountPos(app, opts = {}) {
     try {
       q("UPDATE payments SET status='canceled', updated_at=? WHERE tab_id=? AND channel='kitchen' AND status='succeeded'").run(t, tab.id);
       q("UPDATE tabs SET status='open', closed_at=NULL WHERE id=?").run(tab.id);
-      audit(null, 'kitchen_uncollect', { tab: tab.id, order: tab.label });
+      audit(employeeId, 'kitchen_uncollect', { tab: tab.id, order: tab.label });
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     return { tabId: tab.id, already: false };
@@ -1170,7 +1181,7 @@ function mountPos(app, opts = {}) {
 
   app.use('/pos', router);
   console.log(process.env.XRP_MODE === 'staging' ? 'POS enabled.' : `POS enabled (database: ${dbFile}).`);
-  return { enabled: true, db, kitchenSale, kitchenUndo, ticketToTab, ticketCancelled, savePending, recordOnline, dropPending, listPending, HttpError };
+  return { enabled: true, db, authenticate, kitchenSale, kitchenUndo, ticketToTab, ticketCancelled, savePending, recordOnline, dropPending, listPending, HttpError };
 }
 
 module.exports = { mountPos };
