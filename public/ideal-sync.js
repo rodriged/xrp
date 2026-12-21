@@ -257,9 +257,47 @@
   }
 
   var es = null, poller = null;
+  // Native EventSource cannot attach the staff credential as a header.
+  // Use the server's single-line JSON event stream with a reconnecting fetch.
+  async function staffStream() {
+    var connection={readyState:0},reader;
+    es=connection;
+    try {
+      var response=await fetch(base+'/events',{headers:{'x-sync-key':cfg.key,Accept:'text/event-stream'},
+        cache:'no-store',redirect:'error'});
+      if (!response.ok || !response.body) throw Error('Stream unavailable');
+      reader=response.body.getReader();
+      connection.readyState=1;
+      setStatus('connected');
+      pull();
+      var decoder=new TextDecoder(),pending='';
+      while (true) {
+        var chunk=await reader.read();
+        if (chunk.done) break;
+        pending+=decoder.decode(chunk.value,{stream:true});
+        var lines=pending.split('\n');
+        pending=lines.pop();
+        for (var line of lines) {
+          if (!line.startsWith('data:')) continue;
+          var msg=JSON.parse(line.slice(5));
+          applyKeys(msg.keys || {},msg.rev);
+        }
+      }
+    } catch (err) { /* fall back to polling while reconnecting */ }
+    finally {
+      if (reader) reader.cancel().catch(function(){});
+      connection.readyState=2;
+      setStatus('offline');
+      setTimeout(staffStream,3000);
+    }
+  }
   function connect() {
+    if (staff) {
+      if (typeof TextDecoder !== 'undefined' && typeof ReadableStream !== 'undefined') staffStream();
+      return;
+    }
     if (typeof EventSource === 'undefined') return;
-    try { es = new EventSource(base + '/events' + (cfg.key ? '?key=' + encodeURIComponent(cfg.key) : '')); } catch (e) { return; }
+    try { es = new EventSource(base + '/events'); } catch (e) { return; }
     es.onopen = function () { setStatus('connected'); pull(); };
     es.onmessage = function (ev) { try { var msg=JSON.parse(ev.data); applyKeys(msg.keys || {}, msg.rev); } catch (e) {} };
     es.onerror = function () { setStatus('offline'); };

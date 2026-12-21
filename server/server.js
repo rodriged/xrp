@@ -39,11 +39,14 @@ const { mountCommunity } = require('./community');
 const crypto = require('crypto');
 
 const app = express();
+const httpSecurity = require('./http-security.cjs');
+httpSecurity.mount(app,stage);
 if (process.env.XRP_FREE_PREVIEW === '1') require('./preview.cjs').protect(app, express, stage);
 // Behind a reverse proxy (nginx/Caddy), set TRUST_PROXY=1 so each guest's real IP is used for rate limits.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 if (!stage) app.use(cors());
-app.use(express.json());
+if (stage) httpSecurity.parse(app,express);
+else app.use(express.json());
 
 const PORT = process.env.PORT || 3001;
 const TAX_RATE = 0.0875; // keep in sync with TAX_RATE in kiosk.html

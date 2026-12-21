@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
   <!-- Stripe.js — must load from stripe.com, never self-host -->
-  <script src="https://js.stripe.com/v3/"></script>
+  <script>if (!window.XRP_STAGE) document.write('<script src="https://js.stripe.com/v3/"><\/script>');</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -4906,7 +4906,7 @@
       const show = !!(promoData && promoData.enabled && items.length && (!promoData.kioskOnly || kioskMode));
       if (!show) { strip.hidden = true; document.documentElement.style.setProperty('--promo-h', '0px'); return; }
       const L = o => ((currentLang === 'es' ? o.es : o.en) || o.en || '');
-      const card = it => `<div class="promo-card">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" onerror="this.remove()">` : ''}${it.badge ? `<span class="promo-badge" aria-hidden="true">${escapeHtml(it.badge)}</span>` : ''}<div class="promo-text"><b>${escapeHtml(L(it.title))}</b>${L(it.text) ? `<span>${escapeHtml(L(it.text))}</span>` : ''}</div></div>`;
+      const card = it => `<div class="promo-card">${it.image ? `<img src="${escapeHtml(it.image)}" alt="">` : ''}${it.badge ? `<span class="promo-badge" aria-hidden="true">${escapeHtml(it.badge)}</span>` : ''}<div class="promo-text"><b>${escapeHtml(L(it.title))}</b>${L(it.text) ? `<span>${escapeHtml(L(it.text))}</span>` : ''}</div></div>`;
       const one = items.map(card).join('');
       strip.hidden = false; track.className = 'promo-track'; track.style.removeProperty('--promo-dur'); track.innerHTML = one;
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4925,6 +4925,9 @@
       const strip = document.getElementById('promoStrip'); let tm = null;
       strip.addEventListener('pointerdown', () => { strip.classList.add('paused'); clearTimeout(tm); tm = setTimeout(() => strip.classList.remove('paused'), 5000); });
     })();
+    document.addEventListener('error', e => {
+      if (e.target?.matches?.('.promo-card img')) e.target.remove();
+    }, true);
     loadPromos(); setInterval(loadPromos, 5 * 60 * 1000);
     if (kioskMode) initKiosk();
     lockQrTable(); renderContext();

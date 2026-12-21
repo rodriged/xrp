@@ -97,3 +97,59 @@ test('demo guests are isolated across writes, snapshots, events and staff update
  assert.equal((await get(path+'&since='+status.rev,a)).status,204);
  assert.deepEqual(await state(b),[]);
 });
+
+test('100D preview headers protect login, menu, staff and readiness responses',async t=>{
+ const get=await start(t,'demo');
+ const crypto=require('node:crypto');
+ for(const path of ['/readyz','/pos.html','/kiosk.html','/menu']) {
+   const r=await get(path);
+   assert.equal(r.headers.has('x-powered-by'),false);
+   assert.equal(r.headers.get('referrer-policy'),'no-referrer');
+   assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+   const csp=r.headers.get('content-security-policy');
+   assert.match(csp,/frame-ancestors 'none'/);
+   assert.doesNotMatch(csp,/script-src [^;]*unsafe-inline/);
+   if(path==='/kiosk.html') {
+     const html=await r.text();
+     for(const match of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi))
+       if(match[1].trim()) assert.ok(csp.includes(crypto.createHash('sha256').update(match[1]).digest('base64')));
+   }
+ }
+});
+
+test('100D denies cross-origin writes and returns bounded parser errors',async t=>{
+ const get=await start(t,'demo');
+ const guest={cookie:cookie(await get('/kiosk.html'))};
+ const route=sync+'ops';
+ assert.equal((await get(route,{...guest,Origin:'https://other.invalid'},{ops:[]})).status,403);
+ assert.equal((await get('/_preview',{'Sec-Fetch-Site':'same-site'},null,
+   {method:'POST',body:new URLSearchParams({password:env.XRP_PREVIEW_PASSWORD})})).status,403);
+ const send=(data,type='application/json')=>get(route,{...guest,'Content-Type':type},null,{method:'POST',body:data});
+ assert.equal((await send('{}','text/plain')).status,415);
+ assert.equal((await send(JSON.stringify({note:'x'.repeat(103000)}))).status,413);
+ const bad=await send('{"note":"sensitive-test-value"');
+ assert.equal(bad.status,400);
+ assert.deepEqual(await bad.json(),{error:'invalid_body'});
+ assert.equal((await send(JSON.stringify({nested:{constructor:'ignored'}}))).status,400);
+ assert.equal((await get('/readyz')).status,200);
+});
+
+test('100D staff stream requires a header, and login limits leave status reads available',async t=>{
+ const get=await start(t,'demo');
+ const guest={cookie:cookie(await get('/kiosk.html'))};
+ const login=()=>get('/_preview',{},null,{method:'POST',body:new URLSearchParams({password:env.XRP_PREVIEW_PASSWORD})});
+ const auth=await login();
+ const staff={cookie:cookie(auth),'x-sync-key':env.XRP_KITCHEN_KEY};
+ assert.equal((await get(sync+'events?key=unused',staff)).status,400);
+ const controller=new AbortController();
+ const stream=await get(sync+'events',staff,null,{signal:controller.signal});
+ assert.equal(stream.status,200);
+ assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+ controller.abort();
+ for(let i=1;i<30;i++)assert.equal((await login()).status,303);
+ const limited=await login();
+ assert.equal(limited.status,429);
+ assert.ok(Number(limited.headers.get('retry-after'))>0);
+ assert.equal((await get(sync+'state?orders=1',guest)).status,200);
+ assert.equal((await get('/readyz')).status,200);
+});
