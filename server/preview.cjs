@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const env = process.env;
 
 function configure(e) {
+  require('./guest.cjs').policy(e.XRP_GUEST_ACCESS);
   if (e.DATA_DIR || (e.VENUE && e.VENUE !== 'ideal') || (e.XRP_MODE && e.XRP_MODE !== 'staging'))
     throw new Error('Ideal preview requires staging with temporary storage');
   for (const key of ['XRP_KITCHEN_KEY','XRP_PREVIEW_PASSWORD']) {
@@ -43,12 +44,8 @@ function protect(app, express, stage) {
       return res.status(401).send(form(target));
     res.set('Set-Cookie', cookie + '; Secure; HttpOnly; Path=/; SameSite=Lax').redirect(303,target);
   });
-  app.use((req,res,next) => {
-    if (['GET','HEAD'].includes(req.method) && req.path === '/readyz') return next();
-    if ((req.headers.cookie || '').split(/;\s*/).includes(cookie)) return next();
-    if (req.method === 'GET' && req.accepts('html')) return res.status(401).send(form(req.originalUrl));
-    res.status(401).json({error:'Preview login required'});
-  });
+  const guest=require('./guest.cjs');
+  guest.mount(app,guest.policy(env.XRP_GUEST_ACCESS),cookie,form);
 }
 
 module.exports = {configure,protect};

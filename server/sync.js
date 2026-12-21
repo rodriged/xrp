@@ -102,6 +102,7 @@ function mountSync(app, options = {}) {
     }, 400);
   }
 
+  const owners = new WeakMap();
   const streams = {}; // venue -> Set of { res, staff }
 
   /* ── role + venue lookup ─────────────────────────── */
@@ -116,21 +117,34 @@ function mountSync(app, options = {}) {
   }
 
   /* ── what a given role is allowed to see ─────────── */
-  function view(key, value, staff) {
+  function view(key, value, staff, guest) {
+    if (guest) {
+      if (key==='soreal_wait_time' || key==='soreal_todays_specials') return value;
+      if (!Array.isArray(value) || !LIST_KEYS[key]) return null;
+      if (key==='soreal_waitlist') {
+        let waiting=0;
+        return value.flatMap(row=>{
+          if(row.status==='waiting') waiting++;
+          return owners.get(row)===guest ? [{...pick(row,['id','status','joinedAt']),position:waiting}] : [];
+        });
+      }
+      return value.filter(row=>owners.get(row)===guest).map(row=>pick(row,
+        ['id','orderNum','status','placedAt','readyByEstimate','createdAt','resolvedAt','paid']));
+    }
     if (staff || value === undefined || !LIST_KEYS[key] || !Array.isArray(value)) return value;
     return value.map(item => pick(item, GUEST_VISIBLE));
   }
 
-  function snapshot(v, staff) {
+  function snapshot(v, staff, guest) {
     const data = {};
-    Object.keys(v.data).forEach(k => { data[k] = view(k, v.data[k], staff); });
+    Object.keys(v.data).forEach(k => { data[k] = view(k, v.data[k], staff,guest); });
     return data;
   }
 
   function broadcast(venue, keys, rev) {
     (streams[venue] || new Set()).forEach(client => {
       const payload = {};
-      keys.forEach(k => { payload[k] = view(k, store[venue].data[k], client.staff); });
+      keys.forEach(k => { payload[k] = view(k, store[venue].data[k], client.staff,client.guest); });
       client.res.write(`data: ${JSON.stringify({ rev, keys: payload })}\n\n`);
     });
   }
@@ -142,7 +156,7 @@ function mountSync(app, options = {}) {
       && Buffer.byteLength(JSON.stringify(item)) <= MAX_ITEM_BYTES;
   }
 
-  function applyOp(v, op, staff, internal=false) {
+  function applyOp(v, op, staff, internal=false,guest) {
     const key = op && op.key;
     if (typeof key !== 'string') return { error: 'missing key' };
 
@@ -155,6 +169,7 @@ function mountSync(app, options = {}) {
       for (const item of upserts) {
         if (!validItem(item, spec.prefix)) continue;
         const existing = byId.get(item.id);
+        if (guest && existing && owners.get(existing)!==guest) continue;
         // Device sync may update preparation status, never settle a counter ticket.
         if (!internal && key==='soreal_kitchen_orders' && (existing?.payment || item.payment)==='pay-at-counter') {
           item.payment='pay-at-counter';
@@ -163,13 +178,17 @@ function mountSync(app, options = {}) {
           else delete item.collected;
         }
         if (staff) {
+          if (existing && owners.has(existing)) owners.set(item,owners.get(existing));
           byId.set(item.id, item); changed = true; notify(key, existing, item);
         } else if (!existing) {
           if (byId.size >= MAX_LIST_ITEMS) continue;
           const made = { ...item, status: spec.guestStatus };
+          if (guest) owners.set(made,guest);
           byId.set(item.id, made); changed = true; notify(key, null, made);   // guests can't create pre-advanced items
         } else if (key === 'soreal_waitlist' && item.status === 'cancelled' && existing.status === 'waiting') {
-          byId.set(item.id, { ...existing, status: 'cancelled' }); changed = true;    // a guest may leave the waitlist
+          const cancelled={...existing,status:'cancelled'};
+          if (guest) owners.set(cancelled,guest);
+          byId.set(item.id,cancelled); changed = true;    // a guest may leave the waitlist
         }
       }
       if (staff && Array.isArray(op.remove)) {
@@ -229,20 +248,22 @@ function mountSync(app, options = {}) {
   /* ── routes ──────────────────────────────────────── */
   app.get('/sync/:venue/state', (req, res) => {
     const ctx = resolve(req, res); if (!ctx) return;
-    res.json({ rev: ctx.v.rev, role: ctx.staff ? 'staff' : 'guest', data: snapshot(ctx.v, ctx.staff) });
+    res.json({ rev: ctx.v.rev, role: ctx.staff ? 'staff' : 'guest', data: snapshot(ctx.v, ctx.staff,req.guestSession) });
   });
 
   app.post('/sync/:venue/ops', (req, res) => {
     const ctx = resolve(req, res); if (!ctx) return;
     if (!ctx.staff && !guestRateOk(req.ip)) return res.status(429).json({ error: 'Too many requests' });
     const ops = Array.isArray(req.body && req.body.ops) ? req.body.ops.slice(0, 20) : [];
+    if (req.guestSession && !require('./guest.cjs').validate(ops))
+      return res.status(400).json({error:'Invalid preview order or service call'});
     if (options.counterOnly && !ctx.staff && ops.some(op =>
       op?.key === 'soreal_kitchen_orders' && Array.isArray(op.upsert) &&
       op.upsert.some(item => item?.payment !== 'pay-at-counter' || item.paid !== false)))
       return res.status(400).json({error:'Staging accepts unpaid counter orders only'});
     const touched = new Set(), rejected = [];
     ops.forEach(op => {
-      const r = applyOp(ctx.v, op, ctx.staff);
+      const r = applyOp(ctx.v, op, ctx.staff,false,req.guestSession);
       if (r.error) rejected.push({ key: op && op.key, error: r.error });
       else if (r.changed) touched.add(op.key);
     });
@@ -255,7 +276,7 @@ function mountSync(app, options = {}) {
     // rejected or partly-applied change is corrected on the client straight away.
     const keys = {};
     ops.forEach(op => { if (op && typeof op.key === 'string' && (LIST_KEYS[op.key] || MAP_KEYS.has(op.key) || SCALAR_KEYS.has(op.key))) {
-      keys[op.key] = view(op.key, ctx.v.data[op.key], ctx.staff) ?? null;
+      keys[op.key] = view(op.key, ctx.v.data[op.key], ctx.staff,req.guestSession) ?? null;
     } });
     res.json({ rev: ctx.v.rev, keys, rejected });
   });
@@ -265,7 +286,11 @@ function mountSync(app, options = {}) {
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
     res.write(`retry: 3000\n\n`);
-    const client = { res, staff: ctx.staff };
+    const client = { res, staff: ctx.staff, guest:req.guestSession };
+    if (client.guest) {
+      const expire=setTimeout(()=>res.end(),Math.max(1,client.guest.until-Date.now()));
+      res.on('close',()=>clearTimeout(expire));
+    }
     (streams[ctx.venue] = streams[ctx.venue] || new Set()).add(client);
     const beat = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clearInterval(beat); streams[ctx.venue].delete(client); });

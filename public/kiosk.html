@@ -2845,7 +2845,7 @@
     function getWaitlistPosition(id) {
       const waiting = loadWaitlist().filter(e => e.status === 'waiting').sort((a, b) => a.joinedAt - b.joinedAt);
       const idx = waiting.findIndex(e => e.id === id);
-      return idx === -1 ? null : idx + 1;
+      return idx === -1 ? null : (waiting[idx].position || idx + 1);
     }
     function allTablesFull() {
       const status = readTableStatus();
@@ -4918,7 +4918,7 @@
        CaféPlay AR service worker, which handles
        .mind target files and isn't used here.
     ══════════════════════════════════════════ */
-    if ('serviceWorker' in navigator) {
+    if (!window.XRP_STAGE && 'serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/js/cafe-menu-sw.js').catch(err =>
           console.warn('[SW] registration failed (non-fatal):', err)

@@ -830,7 +830,7 @@ if (stage) {
   const fs = require('node:fs');
   const probe = pos.db.prepare('SELECT 1 AS ok');
   app.use((req,res,next) => { res.set('Cache-Control','no-store'); next(); });
-  app.get('/venue.js', (req,res) => res.type('js').send(stage.script));
+  app.get('/venue.js', (req,res) => res.type('js').send((req.guestStorage ? 'window.XRP_GUEST_STORE='+JSON.stringify(req.guestStorage)+';\n' : '')+stage.script));
   app.get('/readyz', (req,res) => {
     try {
       fs.accessSync(DATA_DIR,fs.constants.W_OK);

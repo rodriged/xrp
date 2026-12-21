@@ -62,9 +62,10 @@
      The pages store everything under keys starting soreal_ or ideal_. For every venue
      except 'ideal' (whose existing data stays where it is) those keys get a "<venue>__"
      prefix. Live Sync (ideal-sync.js) loads after this and sees the same plain names. */
-  if (ls && id !== 'ideal') {
+  var guestStore = window.XRP_GUEST_STORE && location.pathname==='/kiosk.html';
+  if (guestStore || (ls && id !== 'ideal')) {
     var P = Storage.prototype, g = P.getItem, s = P.setItem, r = P.removeItem;
-    var map = function (k) { k = String(k); return /^(soreal_|ideal_)/.test(k) ? id + '__' + k : k; };
+    var map = function (k) { k = String(k); return /^(soreal_|ideal_)/.test(k) ? (guestStore ? window.XRP_GUEST_STORE : id) + '__' + k : k; };
     P.getItem = function (k) { return g.call(this, this === ls ? map(k) : k); };
     P.setItem = function (k, v) { return s.call(this, this === ls ? map(k) : k, v); };
     P.removeItem = function (k) { return r.call(this, this === ls ? map(k) : k); };
