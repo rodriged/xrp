@@ -23,6 +23,7 @@
 
 // Resolve the deployment mode before opening stores or loading provider clients.
 const stage = require('./startup.cjs').initialize(process.env);
+const venueLock = stage && require('./recovery.cjs').acquire(process.env.DATA_DIR);
 const express = require('express');
 const cors = require('cors');
 const Stripe = require('stripe');
@@ -831,13 +832,13 @@ app.post('/kitchen/orders/:id/uncollect', paymentAccess(true), (req, res) => {
 if (stage) {
   if (!pos.enabled || !sync.enabled || menuInfo.venue !== stage.venue) throw new Error('Venue startup mismatch');
   const fs = require('node:fs');
-  const probe = pos.db.prepare('SELECT 1 AS ok');
+  const probe = pos.db.prepare('SELECT 1 AS ok FROM users LIMIT 1');
   app.use((req,res,next) => { res.set('Cache-Control','no-store'); next(); });
   app.get('/venue.js', (req,res) => res.type('js').send((req.guestStorage ? 'window.XRP_GUEST_STORE='+JSON.stringify(req.guestStorage)+';\n' : '')+stage.script));
   app.get('/readyz', (req,res) => {
     try {
       fs.accessSync(DATA_DIR,fs.constants.W_OK);
-      if (fs.readFileSync(stage.marker,'utf8') === stage.venue && probe.get().ok === 1)
+      if (sync.healthy() && fs.readFileSync(stage.marker,'utf8') === stage.venue && probe.get().ok === 1)
         return res.json({ok:true,venue:stage.venue,mode:'staging'});
     } catch { /* report unavailable without exposing paths */ }
     res.status(503).json({ok:false});
@@ -877,7 +878,7 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
+const httpServer = app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
   if (stage) {
     console.log('XRP staging listening on port ' + PORT + ' for ' + stage.venue);
     return;
@@ -888,3 +889,26 @@ app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
   console.log(`Stripe configured: ${!!stripe}`);
   console.log(`PayPal configured: ${!!(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET)}`);
 });
+
+if (stage) {
+  let stopping=false;
+  function shutdown() {
+    if (stopping) return;
+    stopping=true;
+    httpServer.close(()=>{
+      try {
+        sync.flush();
+        pos.db.close();
+        venueLock.close();
+        console.log(JSON.stringify({event:'staging_stopped',venue:stage.venue,ok:true}));
+        process.exit(0);
+      } catch {
+        console.error('Staging shutdown failed. Verify the venue stores before backup.');
+        process.exit(1);
+      }
+    });
+    httpServer.closeAllConnections();
+  }
+  process.on('SIGTERM',shutdown);
+  process.on('SIGINT',shutdown);
+}

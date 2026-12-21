@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const net = require('node:net');
 const {once} = require('node:events');
 const {prepare} = require('../cloud');
+const {run}=require('../recovery.cjs');
 const root=path.resolve(__dirname,'..');
 const options = (venue,dir) => ({PATH:process.env.PATH,VENUE:venue,PORT:'3010',XRP_MODE:'staging',
  DATA_DIR:dir,POS_MANAGER_PIN:'836472',SYNC_VENUES:venue+':synthetic-venue-key'});
@@ -54,8 +55,10 @@ test('configuration and storage guards',t=>{
 });
 for (const venue of ['ideal','soreal']) test(venue+' staging and restart',async t=>{
  const dir=temp(t),env=options(venue,dir);let id;
+ const parent=temp(t),snap=path.join(parent,'backup'),restore=path.join(parent,'restored');
  await start(env,async call=>{
   assert.equal((await call('/readyz')).venue,venue);
+  assert.throws(()=>run('backup',venue,dir,snap),/busy/);
   for(const name of ['home','pos','kiosk','qr','driver','staff','kitchen']){
    const html=await call('/'+name+'.html');assert.match(html,/venue\.js/);
    for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))new vm.Script(m[1]);
@@ -86,7 +89,29 @@ for (const venue of ['ideal','soreal']) test(venue+' staging and restart',async 
   const mark=path.join(dir,'.xrp-venue');
   fs.renameSync(mark,mark+'.bak');await call('/readyz',null,503);fs.renameSync(mark+'.bak',mark);
  });
- await start(env,async call=>{
+ const extra=path.join(dir,'unexpected.txt');
+ fs.writeFileSync(extra,'example');
+ assert.throws(()=>run('backup',venue,dir,snap),/Unexpected/);
+ fs.unlinkSync(extra);
+ const menu=path.join(dir,'menu.json');
+ fs.symlinkSync(path.join(dir,'sync-store.json'),menu);
+ assert.throws(()=>run('backup',venue,dir,snap),/regular/);
+ fs.unlinkSync(menu);
+ fs.writeFileSync(menu,'{');
+ assert.throws(()=>run('backup',venue,dir,snap),/Invalid JSON/);
+ fs.unlinkSync(menu);
+ const savedFiles=run('backup',venue,dir,snap).files;
+ assert.ok(savedFiles['sync-store.json']);
+ assert.throws(()=>run('backup',venue,dir,snap),/new/);
+ assert.throws(()=>run('verify',venue==='ideal'?'soreal':'ideal',snap),/wrong venue/);
+ run('restore',venue,snap,restore);
+ assert.throws(()=>run('restore',venue,snap,restore),/new/);
+ assert.ok(JSON.parse(fs.readFileSync(path.join(restore,'sync-store.json')))[venue].data.soreal_kitchen_orders.some(x=>x.id==='ord_phone'));
+ fs.appendFileSync(path.join(snap,'sync-store.json'),' ');
+ assert.throws(()=>run('verify',venue,snap),/Checksum/);
+ assert.throws(()=>run('restore',venue,snap,path.join(parent,'bad')),/Checksum/);
+ assert.equal(fs.existsSync(path.join(parent,'bad')),false);
+ await start({...env,DATA_DIR:restore},async call=>{
   await call('/pos/login',{pin:env.POS_MANAGER_PIN});
   const saved=await call('/pos/tabs/'+id);
   assert.equal(saved.tab.status,'paid');assert.equal(saved.payments.length,2);

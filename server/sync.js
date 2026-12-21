@@ -82,24 +82,44 @@ function mountSync(app, options = {}) {
   const notify = (key, prev, next) => { if (typeof options.onListItem === 'function') { try { options.onListItem(key, prev || null, next); } catch (e) { console.error('[Sync] listener failed:', e.message); } } };
 
   // store[venue] = { rev, data: { key: value } }
-  let store = {};
-  try { store = JSON.parse(fs.readFileSync(dataFile, 'utf8')); } catch { store = {}; }
+  let store = {}, loaded=false;
+  try { store = JSON.parse(fs.readFileSync(dataFile, 'utf8')); loaded=true; } catch (err) {
+    if (options.counterOnly && err.code!=='ENOENT') throw Error('Invalid staging sync file');
+    store = {};
+  }
+  if (loaded && options.counterOnly) {
+    const venue=Object.keys(venues)[0], state=store?.[venue];
+    if (!state || Object.keys(store).length!==1 || !Number.isSafeInteger(state.rev) || state.rev<0 ||
+        !state.data || typeof state.data!=='object' || Array.isArray(state.data))
+      throw Error('Wrong venue or invalid staging sync store');
+  }
   Object.keys(venues).forEach(v => {
     if (!store[v] || typeof store[v] !== 'object') store[v] = { rev: 0, data: {} };
   });
 
-  let saveTimer = null;
+  let saveTimer=null, dirty=false, failed=false;
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer=null;
+    if (!dirty) return;
+    try {
+      fs.mkdirSync(path.dirname(dataFile),{recursive:true});
+      const tmp=dataFile+'.tmp';
+      fs.writeFileSync(tmp,JSON.stringify(store),{mode:0o600,flush:true});
+      fs.renameSync(tmp,dataFile);
+      dirty=failed=false;
+    } catch(err) { failed=true; throw err; }
+  }
   function scheduleSave() {
+    dirty=true;
     if (saveTimer) return;
-    saveTimer = setTimeout(() => {
-      saveTimer = null;
-      try {
-        fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-        const tmp = dataFile + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify(store));
-        fs.renameSync(tmp, dataFile);
-      } catch (e) { console.error('[Sync] could not save store:', e.message); }
-    }, 400);
+    saveTimer=setTimeout(()=>{
+      try { flush(); }
+      catch {
+        console.error('[Sync] store write failed');
+        if (options.counterOnly) scheduleSave();
+      }
+    },failed ? 5000 : 400);
   }
 
   const owners = new WeakMap();
@@ -326,7 +346,7 @@ function mountSync(app, options = {}) {
   }
 
   if (enabled) console.log(`Live Sync enabled for venue(s): ${Object.keys(venues).join(', ')}`);
-  return { enabled, venues: Object.keys(venues), upsert, list, isStaff };
+  return { enabled, venues: Object.keys(venues), upsert, list, isStaff, flush, healthy:()=>!failed };
 }
 
 module.exports = { mountSync };
