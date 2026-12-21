@@ -64,7 +64,7 @@ function mount(app,mode,staffCookie,form) {
       }
       if (trusted) return next();
     }
-    if (req.method==='GET' && req.accepts('html')) return res.status(401).send(form(req.originalUrl));
+    if (req.method==='GET' && req.accepts('html')) return res.set('Referrer-Policy','strict-origin').status(401).send(form(req.originalUrl));
     res.status(401).json({error:'Preview login required'});
   });
 }

@@ -104,7 +104,7 @@ test('100D preview headers protect login, menu, staff and readiness responses',a
  for(const path of ['/readyz','/pos.html','/kiosk.html','/menu']) {
    const r=await get(path);
    assert.equal(r.headers.has('x-powered-by'),false);
-   assert.equal(r.headers.get('referrer-policy'),'no-referrer');
+   assert.equal(r.headers.get('referrer-policy'),path==='/pos.html' ? 'strict-origin' : 'no-referrer');
    assert.equal(r.headers.get('x-content-type-options'),'nosniff');
    const csp=r.headers.get('content-security-policy');
    assert.match(csp,/frame-ancestors 'none'/);
@@ -152,4 +152,24 @@ test('100D staff stream requires a header, and login limits leave status reads a
  assert.ok(Number(limited.headers.get('retry-after'))>0);
  assert.equal((await get(sync+'state?orders=1',guest)).status,200);
  assert.equal((await get('/readyz')).status,200);
+});
+
+test('preview login keeps the HTTPS origin through a wrong password and retry',async t=>{
+ const get=await start(t,'demo');
+ const page=await get('/pos.html');
+ const origin='https://'+new URL(page.url).host;
+ const submit=(Origin,password)=>get('/_preview',{Origin,'Sec-Fetch-Site':'same-origin'},null,
+   {method:'POST',body:new URLSearchParams({password,next:'/pos.html'})});
+ for(const value of ['null','https://other.invalid']){
+   const denied=await submit(value,env.XRP_PREVIEW_PASSWORD);
+   assert.equal(denied.status,403);
+   assert.equal((await denied.json()).error,'origin_denied');
+ }
+ const retry=await submit(origin,'wrong');
+ assert.equal(retry.status,401);
+ assert.equal(retry.headers.get('referrer-policy'),'strict-origin');
+ const ok=await submit(origin,env.XRP_PREVIEW_PASSWORD);
+ assert.equal(ok.status,303);
+ assert.equal(ok.headers.get('location'),'/pos.html');
+ assert.equal((await get('/pos.html',{cookie:cookie(ok)})).status,200);
 });

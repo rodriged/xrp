@@ -41,7 +41,7 @@ function protect(app, express, stage) {
     const value = req.body?.password;
     if (typeof value !== 'string' || Buffer.byteLength(value) !== 48 ||
         !crypto.timingSafeEqual(Buffer.from(value), Buffer.from(env.XRP_PREVIEW_PASSWORD)))
-      return res.status(401).send(form(target));
+      return res.set('Referrer-Policy','strict-origin').status(401).send(form(target));
     res.set('Set-Cookie', cookie + '; Secure; HttpOnly; Path=/; SameSite=Lax').redirect(303,target);
   });
   const guest=require('./guest.cjs');
