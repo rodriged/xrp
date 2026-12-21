@@ -190,6 +190,10 @@ function mountSync(app, options = {}) {
         if (!validItem(item, spec.prefix)) continue;
         const existing = byId.get(item.id);
         if (guest && existing && owners.get(existing)!==guest) continue;
+        if (!internal && key==='soreal_kitchen_orders' && existing?.payment==='pos') {
+          item.payment='pos';
+          item.paid=existing.paid===true;
+        }
         // Device sync may update preparation status, never settle a counter ticket.
         if (!internal && key==='soreal_kitchen_orders' && (existing?.payment || item.payment)==='pay-at-counter') {
           item.payment='pay-at-counter';

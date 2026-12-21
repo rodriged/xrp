@@ -23,7 +23,9 @@ async function setup(t,stripe) {
   token=(await api('/login',{pin:'482951'})).token;
   const db=pos.db;
   db.exec("INSERT INTO tabs(id,ext_ref,created_at) VALUES(1,'kitchen:ord_1',1),(2,NULL,1); INSERT INTO tab_items(tab_id,menu_id,name,unit_cents,qty,created_at) VALUES(1,1,'Test',1000,1,1)");
-  return {api,db,tickets,due:(await api('/tabs/1')).totals.due};
+  // A counter order already has its original KDS ticket, as in writeTab.
+  db.exec("UPDATE tab_items SET sent_at=1,ticket='original' WHERE tab_id=1");
+  return {api,db,tickets,kitchen,due:(await api('/tabs/1')).totals.due};
 }
 
 test('cash retries, conflicting amounts, stale refunds, kitchen reconciliation',async t=>{
@@ -107,4 +109,71 @@ test('lost refund response retains the provider key and blocks conflicting retri
   assert.equal((await api(path,body)).refunds.length,1);
   assert.equal(keys.length,2);
   assert.equal(keys[0],keys[1]);
+});
+
+async function register(t,stripe) {
+  const env=await setup(t,stripe);
+  env.db.exec("UPDATE tabs SET ext_ref=NULL WHERE id=1; UPDATE tab_items SET sent_at=NULL,ticket=NULL WHERE tab_id=1");
+  env.tickets.length=0;
+  env.kitchen.upsert=rows=>{
+    for (const row of rows) {
+      const index=env.tickets.findIndex(t=>t.id===row.id);
+      if (index<0) env.tickets.push(row);
+      else env.tickets[index]=row;
+    }
+    return true;
+  };
+  return env;
+}
+
+test('split payment sends once and later items go on a separate ticket',async t=>{
+  const {api,db,tickets}=await register(t);
+  const path='/tabs/1/pay/cash';
+  const first={amount_cents:100,idem_key:'pos-first'};
+  await api(path,{...first,tendered_cents:1},400);
+  assert.equal(tickets.length,0);
+  await api(path,first,201);
+  await api(path,first);
+  assert.equal(tickets.length,1);
+  assert.equal(tickets[0].paid,false);
+  tickets[0].status='ready';
+  db.exec("INSERT INTO tab_items(tab_id,menu_id,name,unit_cents,qty,created_at) VALUES(1,2,'Extra',200,1,2)");
+  const due=(await api('/tabs/1')).totals.due;
+  await api(path,{amount_cents:due,idem_key:'pos-final'},201);
+  assert.equal(tickets.length,2);
+  assert.equal(tickets[0].status,'ready');
+  assert.ok(tickets.every(x=>x.paid));
+  assert.deepEqual(tickets[1].items.map(x=>x.name),['Extra']);
+});
+
+test('board failure leaves a paid tab retryable without charging again',async t=>{
+  const {api,db,tickets,kitchen,due}=await register(t);
+  const upsert=kitchen.upsert;
+  kitchen.upsert=()=>false;
+  const paid=await api('/tabs/1/pay/cash',{amount_cents:due,idem_key:'board-down'},201);
+  assert.equal(paid.tab.status,'paid');
+  assert.equal(paid.items[0].sent_at,null);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit WHERE action='kitchen_send_failed'").get().n,1);
+  kitchen.upsert=upsert;
+  const retry=await api('/tabs/1/send',{});
+  assert.equal(retry.payments.length,1);
+  assert.equal(tickets.length,1);
+  await api('/tabs/1/send',{},409);
+  assert.equal(tickets.length,1);
+});
+
+test('card ticket waits for confirmation even when two checks race',async t=>{
+  const pi={id:'pi_pos',currency:'usd',status:'processing'};
+  const {api,db,tickets,due}=await register(t,{
+    paymentIntents:{create:async()=>pi,retrieve:async()=>pi},
+    terminal:{readers:{processPaymentIntent:async()=>{}}}
+  });
+  await api('/tabs/1/pay/card',{reader_id:'reader',amount_cents:due,idem_key:'reader-pay'},201);
+  await api('/payments/1');
+  assert.equal(tickets.length,0);
+  pi.status='succeeded'; pi.amount_received=due;
+  await Promise.all([api('/payments/1'),api('/payments/1')]);
+  assert.equal(tickets.length,1);
+  assert.equal(tickets[0].paid,true);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit WHERE action='send_kitchen'").get().n,1);
 });

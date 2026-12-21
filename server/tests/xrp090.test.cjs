@@ -36,8 +36,8 @@ async function start(env,fn) {
   }
   assert.ok(ready,logs);
   let token;
-  await fn(async (route,body,expected=200)=>{
-   const res=await fetch(url+route,{headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+  await fn(async (route,body,expected=200,staff=false)=>{
+   const res=await fetch(url+route,{headers:{'Content-Type':'application/json',...(staff?{'x-sync-key':'synthetic-venue-key'}:{}),...(token?{Authorization:'Bearer '+token}:{})},
     ...(body?{method:'POST',body:JSON.stringify(body)}:{})});
    assert.equal(res.status,expected,route);
    if(!res.headers.get('content-type')?.includes('application/json'))return res.text();
@@ -81,6 +81,27 @@ for (const venue of ['ideal','soreal']) test(venue+' staging and restart',async 
   assert.equal((await call(tab+'/pay/cash',half)).payments.length,1);
   const done=await call(tab+'/pay/cash',{amount_cents:due-half.amount_cents,idem_key:'payment-last'},201);
   assert.equal(done.totals.payable,0);
+  const board=async()=> (await call(sync+'/state',null,200,true)).data.soreal_kitchen_orders;
+  assert.equal((await board()).length,1);
+  assert.equal((await board())[0].paid,true);
+  const direct='/pos/tabs/'+(await call('/pos/tabs',{table:'7'},201)).tab.id;
+  const line={menuId:m.id,qty:1,opts:Object.fromEntries((m.groups||[]).filter(g=>g.required).map(g=>[g.id,g.choices[0].id]))};
+  const inserted=await call(direct+'/items',line,201);
+  const sale={amount_cents:inserted.totals.due,idem_key:'direct-payment'};
+  const paid=await call(direct+'/pay/cash',sale,201);
+  assert.ok(paid.items[0].sent_at);
+  await call(direct+'/pay/cash',sale);
+  const tickets=await board();
+  assert.equal(tickets.length,2);
+  const sent=tickets.find(row=>row.orderNum===paid.items[0].ticket);
+  assert.equal(sent.table,'7');
+  assert.equal(sent.paid,true);
+  assert.equal(sent.status,'placed');
+  assert.equal(sent.items.length,1);
+  await call(sync+'/ops',{ops:[{key:op.key,upsert:[{...sent,status:'ready',paid:false}]}]},200,true);
+  const ready=(await board()).find(row=>row.id===sent.id);
+  assert.equal(ready.status,'ready');
+  assert.equal(ready.paid,true);
   const counter={id:'ord_phone',orderNum:'T01',placedAt:Date.now(),payment:'pay-at-counter',paid:false,
    source:'qr',items:[{id:m.id,name:m.name.en,qty:1}]};
   const reply=await call(sync+'/ops',{ops:[{key:op.key,upsert:[counter]}]});

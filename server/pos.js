@@ -449,16 +449,14 @@ function mountPos(app, opts = {}) {
   }));
 
   /* ── kitchen handoff ───────────────────────────── */
-  router.post('/tabs/:id/send', wrap((req, res) => {
-    const tab = openTab(Number(req.params.id));
+  function sendNewItems(tab, actor, localOnly=false) {
     const items = q("SELECT * FROM tab_items WHERE tab_id=? AND status='active' AND sent_at IS NULL ORDER BY id").all(tab.id).map(withMods);
-    if (!items.length) throw new HttpError(409, 'nothing_to_send', 'There is nothing new to send.');
-    const localOnly = !!(req.body && req.body.local);
-    let ticketNo = tab.ticket_seq + 1;
+    if (!items.length) return null;
+    const ticketNo = tab.ticket_seq + 1;
     const orderNum = `#${tab.id}-${ticketNo}`;
     if (opts.kitchen && !localOnly) {
       const t = now();
-      const people = {};
+      const people = Object.create(null);
       items.forEach(i => { if (i.person) (people[i.person] = people[i.person] || []).push({ name: i.name, qty: i.qty }); });
       const unassigned = items.filter(i => !i.person).map(i => ({ name: i.name, qty: i.qty }));
       const ticket = {
@@ -469,7 +467,7 @@ function mountPos(app, opts = {}) {
         items: items.map(i => ({ name: i.name, qty: i.qty, sugar: i.sugar || undefined, spice: i.spice || undefined, removedIngredients: [], ...(i.mods.length ? { mods: i.mods.map(m => m.replace(/ \([+-]\$[\d.]+\)/g, '')) } : {}) })),   // kitchen doesn't need prices
         checkedItems: {},
         total: (items.reduce((s, i) => s + i.unit_cents * i.qty, 0) / 100).toFixed(2),
-        payment: 'pos', paid: false,
+        payment: 'pos', paid: tab.status==='paid',
       };
       if (Object.keys(people).length) {
         ticket.personOrders = Object.keys(people).map(n => ({ name: n, items: people[n] }));
@@ -486,8 +484,41 @@ function mountPos(app, opts = {}) {
       q('UPDATE tabs SET ticket_seq=? WHERE id=?').run(ticketNo, tab.id);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
-    audit(req.user.id, 'send_kitchen', { tab: tab.id, ticket: orderNum, items: items.length, local: localOnly });
-    res.json({ ticket: orderNum, ...tabDetail(tab.id) });
+    audit(actor, 'send_kitchen', { tab: tab.id, ticket: orderNum, items: items.length, local: localOnly });
+    return orderNum;
+  }
+
+  function markPosTicketsPaid(tab) {
+    if (!tab.ticket_seq || !opts.kitchen?.list) return;
+    const prefix='ord_pos'+tab.id+'_';
+    const updates=opts.kitchen.list().filter(o=>o.payment==='pos' && !o.paid && o.id.startsWith(prefix))
+      .map(o=>({...o,paid:true}));
+    if (updates.length && !opts.kitchen.upsert(updates))
+      throw new HttpError(502,'kitchen_unavailable','Check the kitchen payment display.');
+  }
+
+  // A settled tender stays settled even if the board is unavailable.
+  // Leave unsent lines eligible for a separate send, never a second charge.
+  function handoffAfterPayment(tabId, actor) {
+    const tab=q('SELECT * FROM tabs WHERE id=?').get(tabId);
+    if (!tab || tab.status==='void') return;
+    try {
+      if (tab.status==='paid') markPosTicketsPaid(tab);
+      sendNewItems(tab,actor);
+    } catch {
+      audit(actor,'kitchen_send_failed',{tab:tabId});
+    }
+  }
+
+  router.post('/tabs/:id/send', wrap((req,res)=>{
+    const id=Number(req.params.id);
+    const saved=q('SELECT * FROM tabs WHERE id=?').get(id);
+    const tab=saved?.status==='paid' ? saved : openTab(id);
+    if (tab.status==='paid' && q('SELECT 1 FROM refunds r JOIN payments p ON r.payment_id=p.id WHERE p.tab_id=?').get(id))
+      throw new HttpError(409,'has_refunds','Check refunded items with the kitchen before sending.');
+    const ticket=sendNewItems(tab,req.user.id,tab.status==='open' && !!req.body?.local);
+    if (!ticket) throw new HttpError(409,'nothing_to_send','There is nothing new to send.');
+    res.json({ticket,...tabDetail(id)});
   }));
 
   /* ── discounts ─────────────────────────────────── */
@@ -540,6 +571,7 @@ function mountPos(app, opts = {}) {
     const anyActive = q("SELECT COUNT(*) AS n FROM tab_items WHERE tab_id=? AND status='active'").get(tab.id).n > 0;
     if (!anyActive || t.total !== 0) throw new HttpError(409, 'not_zero', 'Only a tab with items and nothing left to pay can be closed this way.');
     q("UPDATE tabs SET status='paid', closed_at=? WHERE id=?").run(now(), tab.id);
+    handoffAfterPayment(tab.id,req.user.id);
     audit(req.user.id, 'tab_close_zero', { tab: tab.id, approved_by: approved });
     res.json(tabDetail(tab.id));
   }));
@@ -587,6 +619,7 @@ function mountPos(app, opts = {}) {
     const r = q("INSERT INTO payments(tab_id,method,amount_cents,tip_cents,tendered_cents,change_cents,status,idem_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
       .run(tab.id, 'cash', amount, tip, tendered, tendered - amount - tip, 'succeeded', key, req.user.id, now(), now());
     closeIfPaid(tab.id);
+    handoffAfterPayment(tab.id,req.user.id);
     audit(req.user.id, 'pay_cash', { tab: tab.id, amount, tip, tendered });
     res.status(201).json({ payment: safePay(q('SELECT * FROM payments WHERE id=?').get(Number(r.lastInsertRowid))), ...tabDetail(tab.id) });
   }));
@@ -615,6 +648,7 @@ function mountPos(app, opts = {}) {
     try { gift.redeem(norm, amount + tip, { ref: `pos-tab-${tab.id}-pay-${pid}`, by: req.user.name }); }
     catch (e) { q('DELETE FROM payments WHERE id=?').run(pid); throw new HttpError(e.status || 409, 'gift_' + (e.code || 'error'), e.message); }
     closeIfPaid(tab.id);
+    handoffAfterPayment(tab.id,req.user.id);
     audit(req.user.id, 'pay_giftcard', { tab: tab.id, amount, tip, card: norm.slice(-4) });
     res.status(201).json({ payment: safePay(q('SELECT * FROM payments WHERE id=?').get(pid)), ...tabDetail(tab.id) });
   }));
@@ -670,13 +704,15 @@ function mountPos(app, opts = {}) {
     catch { return paymentOf(p.id); }
     if (pi.id !== p.stripe_pi) return paymentOf(p.id);
     if (pi.status === 'succeeded' && pi.currency === 'usd' && pi.amount_received === p.amount_cents+p.tip_cents) {
+      let changed;
       db.exec('BEGIN IMMEDIATE');
       try {
-        const changed=q("UPDATE payments SET status='succeeded', updated_at=? WHERE id=? AND status='pending'").run(now(),p.id);
+        changed=q("UPDATE payments SET status='succeeded', updated_at=? WHERE id=? AND status='pending'").run(now(),p.id);
         if (changed.changes) audit(p.created_by,'pay_card_succeeded',{tab:p.tab_id,payment:p.id});
         db.exec('COMMIT');
       } catch(e) { db.exec('ROLLBACK'); throw e; }
       closeIfPaid(p.tab_id);
+      if (changed.changes) handoffAfterPayment(p.tab_id,p.created_by);
     } else if (pi.status === 'canceled') {
       q("UPDATE payments SET status='canceled', updated_at=? WHERE id=? AND status='pending'").run(now(),p.id);
     }
@@ -696,7 +732,11 @@ function mountPos(app, opts = {}) {
     const tab=tabDetail(id);
     for (const payment of tab.payments.filter(x=>x.status==='pending')) await refreshPayment(payment);
     closeIfPaid(id);
-    if (tabDetail(id).tab.status==='paid') ticketPaidInPos(id,true);
+    const current=tabDetail(id).tab;
+    if (current.status==='paid') {
+      markPosTicketsPaid(current);
+      ticketPaidInPos(id,true);
+    }
     else if (tab.tab.status==='open' && tab.tab.ext_ref?.startsWith('kitchen:') && opts.kitchen) {
       const ticket=opts.kitchen.list().find(o=>o.id===tab.tab.ext_ref.slice(8));
       if (ticket?.collected?.tabId===id && !ticket.collected.inPos &&
