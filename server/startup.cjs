@@ -54,6 +54,11 @@ function local(e) {
 
 function initialize(e) {
   checkMode(e);
+  const persistent = require.main?.filename === require.resolve('./persistent.cjs');
+  if (persistent) {
+    validateStage(e);
+    return {...require('./cloud').prepare(e),persistent:true,loopback:e.RENDER!=='true'};
+  }
   const preview = require.main?.filename === require.resolve('./preview.cjs');
   if (preview) {
     if (e.XRP_MODE !== 'staging' || e.XRP_FREE_PREVIEW !== '1') fail('invalid preview launcher');

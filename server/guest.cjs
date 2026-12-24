@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const lifetime=2*60*60*1000;
-const name='__Host-xrp-guest=';
+
 const disabled=new Set(['/reservations/config','/delivery/config','/loyalty/config',
   '/giftcards/config','/pos/analytics/config']);
 const assets=new Set(['/venue.js','/ideal-sync.js','/venues/ideal.js','/menu','/promos']);
@@ -14,7 +14,8 @@ function policy(value='private') {
   return value;
 }
 
-function mount(app,mode,staffCookie,form) {
+function mount(app,mode,staffCookie,form,local=false) {
+  const name=local ? 'xrp-local-guest-'+process.env.PORT+'=' : '__Host-xrp-guest=';
   const sessions=new Map();
   const root=fs.realpathSync(path.resolve(__dirname,'../public'));
   const media=path.join(root,'venues/ideal');
@@ -46,7 +47,7 @@ function mount(app,mode,staffCookie,form) {
           const id=name+crypto.randomBytes(32).toString('hex');
           session={until:Date.now()+lifetime,storage:crypto.randomUUID()};
           sessions.set(id,session);
-          res.set('Set-Cookie',id+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=7200');
+          res.set('Set-Cookie',id+'; HttpOnly'+(local?'':'; Secure')+'; SameSite=Lax; Path=/; Max-Age=7200');
         }
         return next();
       }

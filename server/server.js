@@ -42,7 +42,7 @@ const crypto = require('crypto');
 const app = express();
 const httpSecurity = require('./http-security.cjs');
 httpSecurity.mount(app,stage);
-if (process.env.XRP_FREE_PREVIEW === '1') require('./preview.cjs').protect(app, express, stage);
+if (stage?.persistent || process.env.XRP_FREE_PREVIEW === '1') require('./preview.cjs').protect(app, express, stage);
 // Behind a reverse proxy (nginx/Caddy), set TRUST_PROXY=1 so each guest's real IP is used for rate limits.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 if (!stage) app.use(cors());
@@ -837,9 +837,10 @@ if (stage) {
   app.get('/venue.js', (req,res) => res.type('js').send((req.guestStorage ? 'window.XRP_GUEST_STORE='+JSON.stringify(req.guestStorage)+';\n' : '')+stage.script));
   app.get('/readyz', (req,res) => {
     try {
+      if (stage.persistent && !fs.statSync(path.join(DATA_DIR,'pos.db')).size) throw Error('Missing database');
       fs.accessSync(DATA_DIR,fs.constants.W_OK);
       if (sync.healthy() && fs.readFileSync(stage.marker,'utf8') === stage.venue && probe.get().ok === 1)
-        return res.json({ok:true,venue:stage.venue,mode:'staging'});
+        return res.json({ok:true,venue:stage.venue,mode:'staging',...(stage.persistent ? {storage:'persistent'} : {})});
     } catch { /* report unavailable without exposing paths */ }
     res.status(503).json({ok:false});
   });
@@ -878,8 +879,9 @@ app.get('/health', (req, res) => {
   });
 });
 
-const httpServer = app.listen({port: Number(PORT), ...(stage ? {host:'0.0.0.0'} : {})}, () => {
+const httpServer = app.listen({port: Number(PORT), ...(stage ? {host:stage.loopback ? '127.0.0.1' : '0.0.0.0'} : {})}, () => {
   if (stage) {
+    if(stage.persistent) console.log('Persistent Ideal staging. Test transactions only.');
     console.log('XRP staging listening on port ' + PORT + ' for ' + stage.venue);
     return;
   }
